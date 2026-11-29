@@ -1,4 +1,5 @@
 using Jama.Application.Boqs.Commands.ApproveBoq;
+using Jama.Application.Boqs.Commands.CreateBoqContract;
 using Jama.Application.Boqs.Commands.CreateBoq;
 using Jama.Application.Boqs.Commands.DeleteBoq;
 using Jama.Application.Boqs.Commands.DuplicateBoq;
@@ -56,7 +57,10 @@ public sealed class Boqs : EndpointGroupBase
             .MapGet(GetPdf, "{id:guid}/pdf", permission: AuthorizationPolicies.BoqRead)
             // The same download as PDF, Excel or Word: ?format=pdf (default), excel or word.
             .MapGet(GetPdf, "{id:guid}/file", permission: AuthorizationPolicies.BoqRead)
-            .MapGet(GetContractPdf, "{id:guid}/contract", permission: AuthorizationPolicies.BoqRead)
+            // Every office account may open a created contract (the handler holds back one not created yet).
+            .MapGet(GetContractPdf, "{id:guid}/contract", permission: AuthorizationPolicies.ContractRead)
+            // "Create contract": fixes the wording and records who made it.
+            .MapPost(CreateContract, "{id:guid}/contract", permission: AuthorizationPolicies.BoqRead)
             .MapGet(GetDefaultContractText, "{id:guid}/default-contract-text", permission: AuthorizationPolicies.BoqRead)
             .MapPut(UpdateContractText, "{id:guid}/contract-text", permission: Permissions.BoqManage)
             .MapGet(GetById, "{id:guid}", permission: AuthorizationPolicies.BoqRead)
@@ -188,6 +192,12 @@ public sealed class Boqs : EndpointGroupBase
             return Results.NotFound(ApiResult<string>.Failure(result.Errors));
 
         return Results.File(result.Data.Content, "application/pdf", result.Data.FileName);
+    }
+
+    public async Task<IResult> CreateContract(ISender sender, Guid id, CancellationToken cancellationToken)
+    {
+        var result = await sender.Send(new CreateBoqContractCommand(id), cancellationToken);
+        return result.Succeeded ? Results.Ok(result) : Results.BadRequest(result);
     }
 
     public async Task<IResult> GetDefaultContractText(ISender sender, Guid id, CancellationToken cancellationToken)

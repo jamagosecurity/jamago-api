@@ -1,3 +1,4 @@
+using Jama.Application.Boqs.Contracts;
 using Jama.Application.Common.Interfaces;
 using Jama.Application.Common.Models;
 using Jama.Domain.Enums;
@@ -13,11 +14,14 @@ namespace Jama.Application.Boqs.Commands.UpdateBoqContractText;
 /// (see BoqAmend); the contract's paperwork wording is not a change to what
 /// was agreed on, so it does not need a reason or the amend grant — anyone
 /// who can build or approve quotations can fill it in.
+///
+/// Saving is recorded in the contract register: the first save creates the contract, every later save is a
+/// change, each with who made it.
 /// </summary>
 public sealed record UpdateBoqContractTextCommand(Guid Id, string? ContractText)
     : IRequest<ApiResult<string>>;
 
-public sealed class UpdateBoqContractTextCommandHandler(IApplicationDbContext context)
+public sealed class UpdateBoqContractTextCommandHandler(IApplicationDbContext context, ICurrentUser actor)
     : IRequestHandler<UpdateBoqContractTextCommand, ApiResult<string>>
 {
     public async Task<ApiResult<string>> Handle(
@@ -36,6 +40,7 @@ public sealed class UpdateBoqContractTextCommandHandler(IApplicationDbContext co
 
         var trimmed = request.ContractText?.Trim();
         boq.ContractText = string.IsNullOrEmpty(trimmed) ? null : trimmed;
+        ContractTracking.Record(boq, actor, context, DateTime.UtcNow);
 
         await context.SaveChangesAsync(cancellationToken);
 

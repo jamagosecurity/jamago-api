@@ -16,12 +16,13 @@ namespace Jama.Application.Tests;
 /// </summary>
 public class GetContractPdfTests
 {
-    private sealed class FakeCurrentUser(Guid userId, bool canApprove = false) : ICurrentUser
+    private sealed class FakeCurrentUser(Guid userId, bool canApprove = false, bool canManage = true) : ICurrentUser
     {
         public Guid UserId { get; } = userId;
         public string DisplayName => "Test User";
         public string Role => Roles.Staff;
-        public bool Has(string permission) => canApprove && permission == Permissions.BoqApprove;
+        public bool Has(string permission) =>
+            (canApprove && permission == Permissions.BoqApprove) || (canManage && permission == Permissions.BoqManage);
         public bool IsSuperAdmin => false;
     }
 
@@ -123,18 +124,13 @@ public class GetContractPdfTests
     }
 
     [Fact]
-    public async Task The_contract_carries_the_project_name_and_the_quotations_prices()
+    public async Task The_contract_carries_the_project_name_and_no_BOQ_page()
     {
         var (context, boq) = await SeedAsync(BoqStatus.Approved);
-        boq.SpecialDiscount = 46_097m;
         boq.Sections.Add(new BoqSection
         {
             Id = Guid.CreateVersion7(), BoqId = boq.Id, Title = "Main CCTV System", SortOrder = 1,
-            Lines =
-            [
-                new BoqLine { Id = Guid.CreateVersion7(), ItemName = "NVR 32-Channel", Brand = "Hikvision", ModelNo = "DS-7732", Quantity = 2, UnitRate = 3_900m, LineTotal = 7_800m, SortOrder = 1 },
-                new BoqLine { Id = Guid.CreateVersion7(), ItemName = "Cable roll", Quantity = 10, UnitRate = 150m, LineTotal = 1_500m, SortOrder = 2 },
-            ],
+            Lines = [new BoqLine { Id = Guid.CreateVersion7(), ItemName = "NVR 32-Channel", Quantity = 2, UnitRate = 3_900m, LineTotal = 7_800m, SortOrder = 1 }],
         });
         await context.SaveChangesAsync();
         var generator = new FakeContractPdfGenerator();
@@ -144,28 +140,38 @@ public class GetContractPdfTests
             new GetContractPdfQuery(boq.Id), CancellationToken.None);
 
         Assert.True(result.Succeeded);
-        var model = generator.Last!;
-        Assert.Equal("Villa 22", model.ProjectName);
-        var prices = Assert.IsType<ContractPriceSchedule>(model.Prices);
-        var section = Assert.Single(prices.Sections);
-        Assert.Equal("Main CCTV System", section.Title);
-        Assert.Equal(2, section.Lines.Count);
-        Assert.Equal("1.1", section.Lines[0].Number);
-        Assert.Equal(9_300m, section.Subtotal);
-        Assert.Equal(46_097m, prices.SpecialDiscount);
-        Assert.Equal(2_246_097m, prices.GrandTotal);
+        Assert.Equal("Villa 22", generator.Last!.ProjectName);
+        // The contract model has nothing to carry a bill of quantities in any more.
+        Assert.DoesNotContain(typeof(ContractPdfModel).GetProperties(), p => p.Name == "Prices");
     }
 
     [Fact]
-    public async Task A_quotation_with_no_lines_gets_a_contract_without_a_price_schedule()
+    public async Task Any_office_account_can_open_a_created_contract()
     {
         var (context, boq) = await SeedAsync(BoqStatus.Approved);
-        var generator = new FakeContractPdfGenerator();
+        boq.ContractCreatedAt = DateTime.UtcNow;
+        boq.ContractCreatedByName = "Office";
+        await context.SaveChangesAsync();
+        var plainStaff = new FakeCurrentUser(Guid.CreateVersion7(), canApprove: false, canManage: false);
 
-        await new GetContractPdfQueryHandler(
-            context, generator, new FakeContractTextTemplate(), new FakeCurrentUser(boq.PreparedById)).Handle(
+        var result = await new GetContractPdfQueryHandler(
+            context, new FakeContractPdfGenerator(), new FakeContractTextTemplate(), plainStaff).Handle(
             new GetContractPdfQuery(boq.Id), CancellationToken.None);
 
-        Assert.Null(generator.Last!.Prices);
+        Assert.True(result.Succeeded);
+    }
+
+    [Fact]
+    public async Task A_contract_not_created_yet_is_held_back_from_accounts_that_cannot_make_contracts()
+    {
+        var (context, boq) = await SeedAsync(BoqStatus.Approved);
+        var plainStaff = new FakeCurrentUser(Guid.CreateVersion7(), canApprove: false, canManage: false);
+
+        var result = await new GetContractPdfQueryHandler(
+            context, new FakeContractPdfGenerator(), new FakeContractTextTemplate(), plainStaff).Handle(
+            new GetContractPdfQuery(boq.Id), CancellationToken.None);
+
+        Assert.False(result.Succeeded);
+        Assert.Contains("This contract has not been created yet.", result.Errors);
     }
 }

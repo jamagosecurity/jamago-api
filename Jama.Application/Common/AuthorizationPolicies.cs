@@ -38,4 +38,11 @@ public static class AuthorizationPolicies
     /// <summary>Adding items to the Non-MOI inventory and changing their details or price: the Non-MOI office
     /// (nonmoijob.manage) OR any Non-MOI technician (nonmoijob.work). Deleting stays with the office.</summary>
     public const string NonMoiCatalogueEdit = "nonmoi.catalogue.edit";
+
+    /// <summary>
+    /// The contract register and an approved quotation's contract: every office account (administrators and staff),
+    /// whatever their grants. Clients and technicians are not office accounts and never see other people's
+    /// contracts. Creating and editing a contract still needs the quotation grants.
+    /// </summary>
+    public const string ContractRead = "contract.read";
 }

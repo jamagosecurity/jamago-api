@@ -168,9 +168,29 @@ namespace Jama.Infrastructure.Data.Migrations
                         .HasMaxLength(40)
                         .HasColumnType("character varying(40)");
 
+                    b.Property<DateTime?>("ContractCreatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid?>("ContractCreatedById")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("ContractCreatedByName")
+                        .HasMaxLength(300)
+                        .HasColumnType("character varying(300)");
+
                     b.Property<string>("ContractText")
                         .HasMaxLength(12000)
                         .HasColumnType("character varying(12000)");
+
+                    b.Property<DateTime?>("ContractUpdatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid?>("ContractUpdatedById")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("ContractUpdatedByName")
+                        .HasMaxLength(300)
+                        .HasColumnType("character varying(300)");
 
                     b.Property<DateTime>("CreatedAt")
                         .HasColumnType("timestamp with time zone");
@@ -787,6 +807,45 @@ namespace Jama.Infrastructure.Data.Migrations
                     b.HasKey("Id");
 
                     b.ToTable("ContactSubmissions");
+                });
+
+            modelBuilder.Entity("Jama.Domain.Entities.ContractChange", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("Action")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)");
+
+                    b.Property<Guid>("BoqId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("BoqNumber")
+                        .IsRequired()
+                        .HasMaxLength(50)
+                        .HasColumnType("character varying(50)");
+
+                    b.Property<Guid>("ById")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("ByName")
+                        .IsRequired()
+                        .HasMaxLength(300)
+                        .HasColumnType("character varying(300)");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<DateTime?>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("BoqId", "CreatedAt");
+
+                    b.ToTable("ContractChanges", (string)null);
                 });
 
             modelBuilder.Entity("Jama.Domain.Entities.DiaInspection", b =>

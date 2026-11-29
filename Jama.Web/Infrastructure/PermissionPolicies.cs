@@ -44,6 +44,12 @@ public static class PermissionPolicies
                 || context.User.HasClaim(PermissionClaims.Type, Permissions.BoqManage)
                 || context.User.HasClaim(PermissionClaims.Type, Permissions.BoqApprove)));
 
+        // Every office account reads the contract register and opens created contracts.
+        builder.AddPolicy(AuthorizationPolicies.ContractRead, policy => policy
+            .RequireAuthenticatedUser()
+            .RequireAssertion(context =>
+                context.User.IsInRole(Roles.Admin) || context.User.IsInRole(Roles.Staff)));
+
         // Same shape, for drawings: either grant is enough to open one.
         builder.AddPolicy(AuthorizationPolicies.DrawingRead, policy => policy
             .RequireAuthenticatedUser()

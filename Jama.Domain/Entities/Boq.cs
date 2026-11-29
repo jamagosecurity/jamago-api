@@ -122,6 +122,19 @@ public class Boq : BaseEntity
     /// </summary>
     public string? ContractText { get; set; }
 
+    /// <summary>When the contract was created ("Create contract", or the first save of the contract screen) and
+    /// by whom. Null means no contract has been made for this approved quotation yet — it shows as "not done" in
+    /// the contract register. Contracts saved before tracking began have a date but no name.</summary>
+    public DateTime? ContractCreatedAt { get; set; }
+    public Guid? ContractCreatedById { get; set; }
+    public string? ContractCreatedByName { get; set; }
+
+    /// <summary>The last change to the contract after it was created, and by whom. Every change is also kept in
+    /// <see cref="ContractChange"/>.</summary>
+    public DateTime? ContractUpdatedAt { get; set; }
+    public Guid? ContractUpdatedById { get; set; }
+    public string? ContractUpdatedByName { get; set; }
+
     // ===== Soft delete =====
     //
     // A deleted quotation is hidden everywhere (a global query filter), but the row, its lines and its trail stay in the

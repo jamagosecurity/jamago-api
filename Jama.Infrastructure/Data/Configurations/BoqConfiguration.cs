@@ -20,6 +20,8 @@ public sealed class BoqConfiguration : IEntityTypeConfiguration<Boq>
         builder.Property(x => x.TermsAndConditions).HasMaxLength(4000);
         builder.Property(x => x.TermsAndConditionsAr).HasMaxLength(4000);
         builder.Property(x => x.ContractText).HasMaxLength(12000);
+        builder.Property(x => x.ContractCreatedByName).HasMaxLength(300);
+        builder.Property(x => x.ContractUpdatedByName).HasMaxLength(300);
         builder.Property(x => x.ApprovedByName).HasMaxLength(200);
         builder.Property(x => x.RejectedByName).HasMaxLength(200);
         builder.Property(x => x.RejectionReason).HasMaxLength(1000);
@@ -126,6 +128,18 @@ public sealed class BoqApprovalEventConfiguration : IEntityTypeConfiguration<Boq
         builder.Property(x => x.Reason).HasMaxLength(1000);
 
         // Read as "this quotation's trail, oldest first", every time.
+        builder.HasIndex(x => new { x.BoqId, x.CreatedAt });
+    }
+}
+
+public sealed class ContractChangeConfiguration : IEntityTypeConfiguration<ContractChange>
+{
+    public void Configure(EntityTypeBuilder<ContractChange> builder)
+    {
+        builder.ToTable("ContractChanges");
+        builder.Property(x => x.BoqNumber).HasMaxLength(50).IsRequired();
+        builder.Property(x => x.Action).HasConversion<string>().HasMaxLength(20).IsRequired();
+        builder.Property(x => x.ByName).HasMaxLength(300).IsRequired();
         builder.HasIndex(x => new { x.BoqId, x.CreatedAt });
     }
 }
