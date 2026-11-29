@@ -34,9 +34,9 @@ public sealed record ContractChangeDto(ContractChangeAction Action, string ByNam
 public sealed record ContractDetailDto(ContractListItemDto Contract, IReadOnlyList<ContractChangeDto> History, bool CanManage);
 
 /// <summary>
-/// The contract register: every approved quotation, open to every office account — done and not-done contracts,
-/// who created each and who changed it. Unapproved quotations never appear; a contract only exists for an
-/// agreement.
+/// The contract register, open to every office account: every contract that has been CREATED (from the quotation's
+/// "Create a Contract"), with who created it and who changed it. Approved quotations without a contract are not
+/// listed — their contract is made from the quotation itself.
 /// </summary>
 public sealed record GetContractsQuery : IRequest<ApiResult<ContractRegisterDto>>;
 
@@ -48,7 +48,8 @@ public sealed class GetContractsQueryHandler(IApplicationDbContext context, ICur
 {
     public async Task<ApiResult<ContractRegisterDto>> Handle(GetContractsQuery request, CancellationToken cancellationToken)
     {
-        var items = await Rows(context.Boqs.AsNoTracking().Where(b => b.Status == BoqStatus.Approved))
+        var items = await Rows(context.Boqs.AsNoTracking()
+                .Where(b => b.Status == BoqStatus.Approved && b.ContractCreatedAt != null))
             .ToListAsync(cancellationToken);
 
         var ordered = items

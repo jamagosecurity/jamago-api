@@ -1,5 +1,6 @@
 using Jama.Application.Boqs.Commands.CreateBoqContract;
 using Jama.Application.Boqs.Commands.UpdateBoqContractText;
+using Jama.Application.Boqs.Queries.GetContractPdf;
 using Jama.Application.Boqs.Queries.GetContracts;
 using Jama.Application.Common;
 using Jama.Application.Common.Interfaces;
@@ -117,7 +118,7 @@ public class ContractRegisterTests
     }
 
     [Fact]
-    public async Task The_register_lists_approved_quotations_done_and_not_done_for_any_office_account()
+    public async Task The_register_lists_only_created_contracts_for_any_office_account()
     {
         await using var context = NewContext();
         var done = Quotation("JMG-00105", BoqStatus.Approved);
@@ -137,15 +138,13 @@ public class ContractRegisterTests
 
         Assert.True(result.Succeeded);
         Assert.False(result.Data!.CanManage);
-        Assert.Equal(2, result.Data.Items.Count);
-        var doneRow = Assert.Single(result.Data.Items, i => i.BoqNumber == "JMG-00105");
+        // Only the contract that was created — an approved quotation without one, and a draft, are not listed.
+        var doneRow = Assert.Single(result.Data.Items);
+        Assert.Equal("JMG-00105", doneRow.BoqNumber);
         Assert.True(doneRow.IsCreated);
         Assert.Equal("Sara", doneRow.CreatedByName);
         Assert.Equal("Omar", doneRow.UpdatedByName);
         Assert.Equal(1, doneRow.ChangeCount);
-        var notDoneRow = Assert.Single(result.Data.Items, i => i.BoqNumber == "JMG-00106");
-        Assert.False(notDoneRow.IsCreated);
-        Assert.DoesNotContain(result.Data.Items, i => i.BoqNumber == "JMG-00107");
     }
 
     [Fact]
@@ -179,5 +178,46 @@ public class ContractRegisterTests
         Assert.DoesNotContain("BOQ", text);
         Assert.DoesNotContain("جدول الكميات", text);
         Assert.Contains("JMG-00109", text);
+    }
+
+    private sealed class CapturePdf : IContractPdfGenerator
+    {
+        public ContractPdfModel? Last { get; private set; }
+        public byte[] Generate(ContractPdfModel model) { Last = model; return [1]; }
+    }
+
+    [Fact]
+    public async Task Preview_prints_the_wording_on_screen_and_saves_nothing()
+    {
+        await using var context = NewContext();
+        var boq = Quotation("JMG-00110", BoqStatus.Approved);
+        boq.ContractText = "saved wording";
+        boq.ContractCreatedAt = DateTime.UtcNow;
+        context.Boqs.Add(boq);
+        await context.SaveChangesAsync();
+        var pdf = new CapturePdf();
+
+        var result = await new GetContractPdfQueryHandler(context, pdf, new FixedText(), new Actor("Sara", true))
+            .Handle(new GetContractPdfQuery(boq.Id, "wording still being typed"), CancellationToken.None);
+
+        Assert.True(result.Succeeded);
+        Assert.Equal("wording still being typed", pdf.Last!.Body);
+        Assert.Equal("saved wording", boq.ContractText);
+        Assert.Empty(context.ContractChanges);
+    }
+
+    [Fact]
+    public async Task Only_people_who_make_contracts_can_preview_unsaved_wording()
+    {
+        await using var context = NewContext();
+        var boq = Quotation("JMG-00111", BoqStatus.Approved);
+        boq.ContractCreatedAt = DateTime.UtcNow;
+        context.Boqs.Add(boq);
+        await context.SaveChangesAsync();
+
+        var result = await new GetContractPdfQueryHandler(context, new CapturePdf(), new FixedText(), new Actor("Accountant", false))
+            .Handle(new GetContractPdfQuery(boq.Id, "anything"), CancellationToken.None);
+
+        Assert.False(result.Succeeded);
     }
 }

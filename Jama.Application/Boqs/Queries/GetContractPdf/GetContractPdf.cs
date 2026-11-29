@@ -9,7 +9,9 @@ namespace Jama.Application.Boqs.Queries.GetContractPdf;
 
 public sealed record ContractPdfDto(byte[] Content, string FileName);
 
-public sealed record GetContractPdfQuery(Guid Id) : IRequest<ApiResult<ContractPdfDto>>;
+/// <param name="PreviewText">For the contract screen's Preview: the wording on screen, printed as it stands without
+/// saving anything. Null prints the saved contract (or the default).</param>
+public sealed record GetContractPdfQuery(Guid Id, string? PreviewText = null) : IRequest<ApiResult<ContractPdfDto>>;
 
 public sealed class GetContractPdfQueryHandler(
     IApplicationDbContext context,
@@ -38,6 +40,10 @@ public sealed class GetContractPdfQueryHandler(
 
         // Once a contract has been created, every office account may open it (the contract register is open to
         // all). Before that, only the people who make contracts may preview the default wording.
+        // A preview of unsaved wording is for the people who edit contracts.
+        if (request.PreviewText is not null && !ContractTracking.CanManage(actor))
+            return ApiResult<ContractPdfDto>.Failure("Only the people who make contracts can preview unsaved wording.");
+
         if (!ContractTracking.IsCreated(boq) && !ContractTracking.CanManage(actor))
             return ApiResult<ContractPdfDto>.Failure("This contract has not been created yet.");
 
@@ -45,7 +51,8 @@ public sealed class GetContractPdfQueryHandler(
         // quotation, otherwise the same default that screen pre-fills with —
         // see GetDefaultContractTextQueryHandler, which builds it the
         // identical way so the two never drift apart.
-        var body = boq.ContractText ?? textTemplate.BuildDefault(new ContractTextModel(
+        var preview = request.PreviewText?.Trim();
+        var body = !string.IsNullOrEmpty(preview) ? preview : boq.ContractText ?? textTemplate.BuildDefault(new ContractTextModel(
             boq.BoqNumber,
             boq.RevisionNumber,
             boq.ApprovedAt!.Value,

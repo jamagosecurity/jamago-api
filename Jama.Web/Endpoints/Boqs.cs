@@ -62,6 +62,8 @@ public sealed class Boqs : EndpointGroupBase
             .MapGet(GetContractPdf, "{id:guid}/contract", permission: AuthorizationPolicies.ContractRead)
             // "Create contract": fixes the wording and records who made it.
             .MapPost(CreateContract, "{id:guid}/contract", permission: AuthorizationPolicies.BoqRead)
+            // Preview: the wording on screen printed as a PDF, saving nothing.
+            .MapPost(PreviewContract, "{id:guid}/contract/preview", permission: AuthorizationPolicies.BoqRead)
             .MapGet(GetDefaultContractText, "{id:guid}/default-contract-text", permission: AuthorizationPolicies.BoqRead)
             .MapPut(UpdateContractText, "{id:guid}/contract-text", permission: Permissions.BoqManage)
             // The document chain shown across the top of a quotation: quotation → proforma → contract.
@@ -201,6 +203,16 @@ public sealed class Boqs : EndpointGroupBase
     {
         var result = await sender.Send(new GetBoqFlowQuery(id), cancellationToken);
         return result.Succeeded ? Results.Ok(result) : Results.NotFound(result);
+    }
+
+    public async Task<IResult> PreviewContract(
+        ISender sender, Guid id, UpdateContractTextRequest request, CancellationToken cancellationToken)
+    {
+        var result = await sender.Send(new GetContractPdfQuery(id, request.ContractText ?? string.Empty), cancellationToken);
+        if (!result.Succeeded || result.Data is null)
+            return Results.BadRequest(ApiResult<string>.Failure(result.Errors));
+
+        return Results.File(result.Data.Content, "application/pdf");
     }
 
     public async Task<IResult> CreateContract(ISender sender, Guid id, CancellationToken cancellationToken)
