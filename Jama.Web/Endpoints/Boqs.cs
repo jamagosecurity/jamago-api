@@ -9,6 +9,7 @@ using Jama.Application.Boqs.Commands.SubmitBoq;
 using Jama.Application.Boqs.Commands.UpdateBoq;
 using Jama.Application.Boqs.Commands.UpdateBoqContractText;
 using Jama.Application.Boqs.Queries.GetBoq;
+using Jama.Application.Boqs.Queries.GetBoqFlow;
 using Jama.Application.Boqs.Queries.GetBoqPdf;
 using Jama.Application.Boqs.Queries.GetBoqNotifications;
 using Jama.Application.Boqs.Queries.GetBoqs;
@@ -63,6 +64,8 @@ public sealed class Boqs : EndpointGroupBase
             .MapPost(CreateContract, "{id:guid}/contract", permission: AuthorizationPolicies.BoqRead)
             .MapGet(GetDefaultContractText, "{id:guid}/default-contract-text", permission: AuthorizationPolicies.BoqRead)
             .MapPut(UpdateContractText, "{id:guid}/contract-text", permission: Permissions.BoqManage)
+            // The document chain shown across the top of a quotation: quotation → proforma → contract.
+            .MapGet(GetFlow, "{id:guid}/flow", permission: AuthorizationPolicies.BoqRead)
             .MapGet(GetById, "{id:guid}", permission: AuthorizationPolicies.BoqRead)
             .MapPost(Create, permission: Permissions.BoqManage)
             .MapPut(Update, "{id:guid}", permission: Permissions.BoqManage)
@@ -192,6 +195,12 @@ public sealed class Boqs : EndpointGroupBase
             return Results.NotFound(ApiResult<string>.Failure(result.Errors));
 
         return Results.File(result.Data.Content, "application/pdf", result.Data.FileName);
+    }
+
+    public async Task<IResult> GetFlow(ISender sender, Guid id, CancellationToken cancellationToken)
+    {
+        var result = await sender.Send(new GetBoqFlowQuery(id), cancellationToken);
+        return result.Succeeded ? Results.Ok(result) : Results.NotFound(result);
     }
 
     public async Task<IResult> CreateContract(ISender sender, Guid id, CancellationToken cancellationToken)
