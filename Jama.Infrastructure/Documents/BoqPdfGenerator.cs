@@ -1162,8 +1162,8 @@ public sealed class BoqPdfGenerator : IBoqPdfGenerator
             HeaderCell(table.Cell(), "S.No", HAlign.Center);
             HeaderCell(table.Cell(), "Brand", HAlign.Left);
             if (showImages) HeaderCell(table.Cell(), "Image", HAlign.Center);
-            HeaderCell(table.Cell(), "Type", HAlign.Left);
-            HeaderCell(table.Cell(), "Model", HAlign.Left);
+            HeaderCell(table.Cell(), "Type", HAlign.Center);
+            HeaderCell(table.Cell(), "Model", HAlign.Center);
             HeaderCell(table.Cell(), "Description", HAlign.Center);
             HeaderCell(table.Cell(), "Unit", HAlign.Center);
             HeaderCell(table.Cell(), "Qty", HAlign.Center);
@@ -1239,8 +1239,8 @@ public sealed class BoqPdfGenerator : IBoqPdfGenerator
                 row.ConstantItem(50);
                 row.RelativeItem().AlignCenter().Text(text =>
                 {
-                    text.Span($"{section.Number}.  ").FontSize(10).Bold().FontColor(Brand);
-                    text.Span(section.Title).FontSize(10).Bold().FontColor(BrandStrong);
+                    text.Span($"{section.Number}.  ").FontSize(9).Bold().FontColor(Brand);
+                    text.Span(section.Title).FontSize(9).Bold().FontColor(BrandStrong);
                 });
                 var count = section.Lines.Count;
                 row.ConstantItem(50).AlignRight().AlignMiddle().Text(count == 1 ? "1 item" : $"{count} items")
@@ -1250,104 +1250,98 @@ public sealed class BoqPdfGenerator : IBoqPdfGenerator
 
     private static void ComposeLine(TableDescriptor table, BoqPdfLine line, int number, bool shaded, bool showImages)
     {
-        // Zebra striping on odd rows only: an opaque fill on the rest would
-        // blank out the watermark behind the table.
+        // Every cell is centred top-to-bottom (see Body), and every row keeps the
+        // same ten cells, so the columns line up from the first row to the last.
         var mediaHeight = showImages ? MediaBoxHeight : BrandBoxHeight;
 
         // One running number through the whole quotation: 1, 2, 3 … (not 1.1, 1.2).
-        Body(table.Cell(), shaded).AlignCenter().Text(number.ToString()).FontSize(8).FontColor(Muted);
+        Body(table.Cell(), shaded).AlignCenter().Text(number.ToString()).FontSize(7.5f).FontColor(Muted);
 
-        // Brand and image share one box height and one anchor, so their centres
-        // line up however tall the description grows.
-        var brandCell = Body(table.Cell(), shaded).AlignTop().Height(mediaHeight).AlignMiddle();
+        var brandCell = Body(table.Cell(), shaded).Height(BrandBoxHeight).AlignMiddle();
         if (BrandMark(line.Brand) is { } mark)
-            // FitArea: a wide wordmark just gets smaller rather than overflowing
-            // the 54pt column.
-            brandCell.Height(14).AlignLeft().Image(mark).FitArea();
+            // FitArea: a wide wordmark just gets smaller rather than overflowing.
+            brandCell.Height(12).AlignLeft().Image(mark).FitArea();
         else
-            brandCell.AlignLeft().Text(Dash(line.Brand)).FontSize(8).FontColor(InkSoft);
+            brandCell.AlignLeft().Text(Dash(line.Brand)).FontSize(7.5f).FontColor(InkSoft);
 
         if (showImages)
         {
             // Fixed box: every row shows the same size picture.
-            var photo = Body(table.Cell(), shaded).AlignTop().Height(mediaHeight).AlignMiddle();
+            var photo = Body(table.Cell(), shaded).AlignCenter().Height(mediaHeight).Width(mediaHeight).AlignMiddle();
             if (line.Image is { Length: > 0 })
                 photo.AlignCenter().Image(line.Image).FitArea();
             else
-                photo.AlignCenter().Text(EmDash).FontSize(9).FontColor(Muted);
+                photo.AlignCenter().Text(EmDash).FontSize(8).FontColor(Muted);
         }
 
-        // Every row keeps the same columns. A service line ("Installation,
-        // Configuration & Camera Alignment") carries a sentence where a camera
-        // has a short type and model number; squeezed into those narrow columns
-        // it broke mid-word and stood a dozen lines tall. So for such a line the
-        // Type column shows its short name ("Service"), Model a dash, and the
-        // sentence moves to Description as the bold title, like a product name.
+        // A service line ("Installation, Configuration & Camera Alignment")
+        // carries a sentence in Type and Model where a camera has a short type
+        // and a model number. The sentence goes to Description; Type shows the
+        // short name ("Service"); Model stays blank — it is not a model number.
         var longType = TooLongFor(line.Type, 11);
         // A real model number has digits (DS-2CD2043G2). Plain words that the
         // description already says ("Civil works") are not a model.
         var wordyModel = !string.IsNullOrWhiteSpace(line.ModelNo) && !line.ModelNo.Any(char.IsDigit)
             && Mentions($"{line.Description} {line.Type} {line.ItemName}", line.ModelNo);
         var longModel = TooLongFor(line.ModelNo, 20) || wordyModel;
+        var noModel = longModel || string.IsNullOrWhiteSpace(line.ModelNo);
         // A generic name ("Service") with a description: the description is what
-        // the client reads, so it becomes the bold title.
+        // the client reads, so it becomes the title.
         var genericName = line.ItemName.Trim().Length <= 12 && !line.ItemName.Any(char.IsDigit)
-            && !string.IsNullOrWhiteSpace(line.Description)
-            && (longModel || string.IsNullOrWhiteSpace(line.ModelNo));
+            && !string.IsNullOrWhiteSpace(line.Description) && noModel;
         var service = longType || longModel || genericName;
 
         var typeText = longType
             ? (line.ItemName.Trim().Length <= 12 ? line.ItemName.Trim() : null)
             : line.Type;
-        Body(table.Cell(), shaded).Text(Dash(Printable(typeText))).FontSize(8f).FontColor(InkSoft);
-        // No model (every service line): the description takes the Model space
-        // too, instead of leaving an empty cell with a dash in it.
-        var noModel = longModel || string.IsNullOrWhiteSpace(line.ModelNo);
-        if (!noModel)
-            Body(table.Cell(), shaded).Text(Printable(line.ModelNo)!).FontSize(7.5f).FontColor(InkSoft);
+        Body(table.Cell(), shaded).AlignCenter().Text(Dash(Printable(typeText))).AlignCenter().FontSize(7.5f).FontColor(InkSoft);
 
-        // The service's own words: its description, else its long type or model.
+        var modelCell = Body(table.Cell(), shaded).AlignCenter();
+        if (!noModel)
+            modelCell.Text(Printable(line.ModelNo)!).AlignCenter().FontSize(7f).FontColor(InkSoft);
+
         var title = service
             ? new[] { line.Description, longType ? line.Type : null, longModel ? line.ModelNo : null }
                 .FirstOrDefault(x => !string.IsNullOrWhiteSpace(x))?.Trim() ?? line.ItemName
             : line.ItemName;
 
-        Body(table.Cell().ColumnSpan(noModel ? 2u : 1u), shaded).Column(cell =>
+        Body(table.Cell(), shaded).AlignCenter().Column(cell =>
         {
-            cell.Item().AlignCenter().Text(Printable(title)).AlignCenter().FontSize(8.5f).FontColor(Ink);
+            cell.Item().AlignCenter().Text(Printable(title)).AlignCenter().FontSize(8f).FontColor(Ink);
 
+            string? detail;
             if (service)
             {
-                // Anything the title does not already say: a long type or model
-                // that differs from the description, or a name like "Supply".
+                // Anything the title does not already say.
                 var extra = new[] { line.Description, longType ? line.Type : null, longModel ? line.ModelNo : null,
                         typeText is null ? line.ItemName : null }
                     .Where(x => !string.IsNullOrWhiteSpace(x) && !Mentions(title, x!))
                     .Select(x => Printable(x!.Trim())!)
                     .Distinct(StringComparer.OrdinalIgnoreCase)
                     .ToList();
-                if (extra.Count > 0)
-                    cell.Item().PaddingTop(1).AlignCenter().Text(string.Join("  ·  ", extra)).AlignCenter()
-                        .FontSize(7f).LineHeight(1.1f).FontColor(Muted);
+                detail = extra.Count > 0 ? string.Join("  ·  ", extra) : null;
             }
-            else if (!string.IsNullOrWhiteSpace(line.Description))
-                cell.Item().PaddingTop(1).AlignCenter().Text(Printable(line.Description)!).AlignCenter()
-                    .FontSize(7f).LineHeight(1.1f).FontColor(Muted);
+            else
+                detail = Printable(line.Description);
+
+            if (!string.IsNullOrWhiteSpace(detail))
+                cell.Item().PaddingTop(1).AlignCenter().Text(detail).AlignCenter()
+                    .FontSize(6.5f).LineHeight(1.1f).FontColor(Muted);
 
             // Right-to-left on the cell, not the string, so Arabic punctuation
             // lands on the correct end.
             if (!string.IsNullOrWhiteSpace(line.DescriptionAr))
-                cell.Item().PaddingTop(1)
+                cell.Item().PaddingTop(1).AlignCenter()
                     .ContentFromRightToLeft()
-                    .Text(line.DescriptionAr!)
+                    .Text(line.DescriptionAr!).AlignCenter()
                     .FontFamily(DocumentFonts.Arabic)
-                    .FontSize(7.5f).FontColor(Muted);
+                    .FontSize(7f).FontColor(Muted);
         });
 
-        Body(table.Cell(), shaded).AlignCenter().Text(Unit(line.Uom)).FontSize(8).FontColor(InkSoft);
-        Body(table.Cell(), shaded).AlignCenter().Text(Qty(line.Quantity)).FontSize(8.5f);
-        Body(table.Cell(), shaded).AlignRight().Text(Money(line.UnitRate)).FontSize(8.5f);
-        Body(table.Cell(), shaded).AlignRight().Text(Money(line.LineTotal)).FontSize(8.5f).Bold();
+        Body(table.Cell(), shaded).AlignCenter().Text(Unit(line.Uom)).FontSize(7.5f).FontColor(InkSoft);
+        Body(table.Cell(), shaded).AlignCenter().Text(Qty(line.Quantity)).FontSize(8f);
+        Body(table.Cell(), shaded).AlignRight().Text(Money(line.UnitRate)).FontSize(8f);
+        Body(table.Cell(), shaded).AlignRight().Text(Money(line.LineTotal)).FontSize(8f).Bold();
     }
 
     /// <summary>
@@ -1390,7 +1384,7 @@ public sealed class BoqPdfGenerator : IBoqPdfGenerator
     /// <summary>Box height shared by the Brand and Image cells. One constant
     /// because the two only line up while they agree, and they are set ten
     /// lines apart.</summary>
-    private const float MediaBoxHeight = 34;
+    private const float MediaBoxHeight = 30;
 
     private const string EmDash = "\u2014";
 
@@ -1432,7 +1426,8 @@ public sealed class BoqPdfGenerator : IBoqPdfGenerator
     private static IContainer Body(IContainer container, bool shaded) =>
         (shaded ? container.Background(RowAlt) : container)
             .BorderBottom(1).BorderColor(Line)
-            .PaddingVertical(3).PaddingHorizontal(3);
+            .PaddingVertical(3).PaddingHorizontal(3)
+            .AlignMiddle();
 
     /// <summary>Notes short enough to sit beside the total box without making
     /// the block taller than the box itself by much.</summary>
