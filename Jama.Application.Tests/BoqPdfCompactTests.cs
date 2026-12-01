@@ -72,4 +72,31 @@ public class BoqPdfCompactTests
     {
         Assert.Equal("S/N Ratio > 56 dB(x=1)", BoqPdfGenerator.Printable("S/N Ratio \uFF1E 56 dB\uFF08x\uFF1D1\uFF09"));
     }
+
+    public static BoqPdfModel ServiceQuote()
+    {
+        (string Type, string Model, string Desc)[] services =
+        [
+            ("Installation, Configuration & Camera Alignment", "Installation, Configuration & Camera Alignment", "Installation, Configuration & Camera Alignment"),
+            ("Testing and Commissioning", "Testing and Commissioning", "Testing and Commissioning"),
+            ("Supply and installation of GI/PVC Conduits and other Related", "Supply and installation of GI/PVC Conduits", "Supply and installation of GI/PVC Conduits and other Related Components"),
+            ("Moi SSD License Approval ( DSA & DIA )", "Moi SSD License Approval ( DSA& DIA )", "Moi SSD License Approval (DSA & DIA)"),
+        ];
+        var lines = services.Select((x, i) => new BoqPdfLine($"10.{i + 2}", "Service", x.Model, "Jama Go", x.Type, "Lot", 1, 1000m, 1000m)
+            { Description = x.Desc, Image = Photo }).ToList();
+        return new BoqPdfModel("JMG-TEST", "Project", "Doha", "Client", "+974 5555 0000", new DateOnly(2026, 12, 1), "Draft",
+            null, "Staff", 4000m, 100m, 3900m, [new BoqPdfSection("10", "Services", 4000m, lines)]) { IncludeTermsPage = false };
+    }
+
+    [Fact]
+    public void Service_lines_with_long_types_stay_short()
+    {
+        QuestPDF.Settings.License = QuestPDF.Infrastructure.LicenseType.Community;
+        using var pdf = PdfDocument.Open(new BoqPdfGenerator().Generate(ServiceQuote()));
+        Assert.Equal(2, pdf.NumberOfPages);
+        // The words print whole, not broken across lines inside a narrow column.
+        var words = pdf.GetPage(2).GetWords().Select(w => w.Text).ToList();
+        Assert.Contains("Commissioning", words);
+        Assert.DoesNotContain("Commissionin", words);
+    }
 }

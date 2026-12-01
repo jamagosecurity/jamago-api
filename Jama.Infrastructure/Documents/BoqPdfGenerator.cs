@@ -1261,12 +1261,35 @@ public sealed class BoqPdfGenerator : IBoqPdfGenerator
                 photo.AlignCenter().Text(EmDash).FontSize(9).FontColor(Muted);
         }
 
-        Body(table.Cell(), shaded).Text(Dash(Printable(line.Type))).FontSize(8f).FontColor(InkSoft);
-        Body(table.Cell(), shaded).Text(Dash(Printable(line.ModelNo))).FontSize(7.5f).FontColor(InkSoft);
+        // A service line ("Installation, Configuration & Camera Alignment")
+        // carries a sentence where a camera has a short type and model number.
+        // Squeezed into those narrow columns it broke mid-word and stood a dozen
+        // lines tall, so such a line spreads across Type, Model and Description.
+        var wide = TooLongFor(line.Type, 11) || TooLongFor(line.ModelNo, 20);
+        if (!wide)
+        {
+            Body(table.Cell(), shaded).Text(Dash(Printable(line.Type))).FontSize(8f).FontColor(InkSoft);
+            Body(table.Cell(), shaded).Text(Dash(Printable(line.ModelNo))).FontSize(7.5f).FontColor(InkSoft);
+        }
 
-        Body(table.Cell(), shaded).Column(cell =>
+        Body(table.Cell().ColumnSpan(wide ? 3u : 1u), shaded).Column(cell =>
         {
             cell.Item().Text(Printable(line.ItemName)).FontSize(8.5f).Bold().FontColor(Ink);
+
+            if (wide)
+            {
+                // Type and model as one line, leaving out anything the name or
+                // description already says.
+                var said = $"{line.ItemName} {line.Description}";
+                var extra = new[] { line.Type, line.ModelNo }
+                    .Where(x => !string.IsNullOrWhiteSpace(x) && !Mentions(said, x!))
+                    .Select(x => Printable(x!.Trim()))
+                    .Distinct(StringComparer.OrdinalIgnoreCase)
+                    .ToList();
+                if (extra.Count > 0)
+                    cell.Item().PaddingTop(1).Text(string.Join("  ·  ", extra))
+                        .FontSize(7.5f).FontColor(InkSoft);
+            }
 
             if (!string.IsNullOrWhiteSpace(line.Description))
                 cell.Item().PaddingTop(1).Text(Printable(line.Description)!)
@@ -1322,6 +1345,22 @@ public sealed class BoqPdfGenerator : IBoqPdfGenerator
             else if (chars[i] == '\u3000') chars[i] = ' ';
         }
         return new string(chars);
+    }
+
+    /// <summary>True when the value has a word or a length the narrow column
+    /// cannot hold without breaking it mid-word.</summary>
+    private static bool TooLongFor(string? value, int chars) =>
+        !string.IsNullOrWhiteSpace(value)
+        && (value.Trim().Length > chars * 2 || value.Split(' ', StringSplitOptions.RemoveEmptyEntries).Any(w => w.Length > chars)
+            || value.Trim().Split(' ').Length > 2);
+
+    /// <summary>Whether the text already says the value, ignoring case, spaces
+    /// and punctuation ("DSA& DIA" against "DSA & DIA").</summary>
+    private static bool Mentions(string text, string value)
+    {
+        static string Squash(string x) => new(x.Where(char.IsLetterOrDigit).Select(char.ToLowerInvariant).ToArray());
+        var v = Squash(value);
+        return v.Length > 0 && Squash(text).Contains(v);
     }
 
     /// <summary>Brand box height when no line has a photo: the mark alone needs
@@ -1467,7 +1506,7 @@ public sealed class BoqPdfGenerator : IBoqPdfGenerator
         bool accent = false)
     {
         var box = emphasis
-            ? container.Background(BrandStrong).Padding(9)
+            ? container.Background(TitleBarBg).Padding(9)
             : container.BorderBottom(1).BorderColor(Line).PaddingVertical(5).PaddingHorizontal(9);
 
         box.Row(row =>
