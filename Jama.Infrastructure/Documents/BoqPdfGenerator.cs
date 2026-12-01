@@ -1280,37 +1280,47 @@ public sealed class BoqPdfGenerator : IBoqPdfGenerator
                 photo.AlignCenter().Text(EmDash).FontSize(9).FontColor(Muted);
         }
 
-        // A service line ("Installation, Configuration & Camera Alignment")
-        // carries a sentence where a camera has a short type and model number.
-        // Squeezed into those narrow columns it broke mid-word and stood a dozen
-        // lines tall, so such a line spreads across Type, Model and Description.
-        var wide = TooLongFor(line.Type, 11) || TooLongFor(line.ModelNo, 20);
-        if (!wide)
-        {
-            Body(table.Cell(), shaded).Text(Dash(Printable(line.Type))).FontSize(8f).FontColor(InkSoft);
-            Body(table.Cell(), shaded).Text(Dash(Printable(line.ModelNo))).FontSize(7.5f).FontColor(InkSoft);
-        }
+        // Every row keeps the same columns. A service line ("Installation,
+        // Configuration & Camera Alignment") carries a sentence where a camera
+        // has a short type and model number; squeezed into those narrow columns
+        // it broke mid-word and stood a dozen lines tall. So for such a line the
+        // Type column shows its short name ("Service"), Model a dash, and the
+        // sentence moves to Description as the bold title, like a product name.
+        var longType = TooLongFor(line.Type, 11);
+        var longModel = TooLongFor(line.ModelNo, 20);
+        var service = longType || longModel;
 
-        Body(table.Cell().ColumnSpan(wide ? 3u : 1u), shaded).Column(cell =>
-        {
-            cell.Item().Text(Printable(line.ItemName)).FontSize(8.5f).Bold().FontColor(Ink);
+        var typeText = longType
+            ? (line.ItemName.Trim().Length <= 12 ? line.ItemName.Trim() : null)
+            : line.Type;
+        Body(table.Cell(), shaded).Text(Dash(Printable(typeText))).FontSize(8f).FontColor(InkSoft);
+        Body(table.Cell(), shaded).Text(Dash(Printable(longModel ? null : line.ModelNo))).FontSize(7.5f).FontColor(InkSoft);
 
-            if (wide)
+        // The service's own words: its description, else its long type or model.
+        var title = service
+            ? new[] { line.Description, longType ? line.Type : null, longModel ? line.ModelNo : null }
+                .FirstOrDefault(x => !string.IsNullOrWhiteSpace(x))?.Trim() ?? line.ItemName
+            : line.ItemName;
+
+        Body(table.Cell(), shaded).Column(cell =>
+        {
+            cell.Item().Text(Printable(title)).FontSize(8.5f).Bold().FontColor(Ink);
+
+            if (service)
             {
-                // Type and model as one line, leaving out anything the name or
-                // description already says.
-                var said = $"{line.ItemName} {line.Description}";
-                var extra = new[] { line.Type, line.ModelNo }
-                    .Where(x => !string.IsNullOrWhiteSpace(x) && !Mentions(said, x!))
-                    .Select(x => Printable(x!.Trim()))
+                // Anything the title does not already say: a long type or model
+                // that differs from the description, or a name like "Supply".
+                var extra = new[] { line.Description, longType ? line.Type : null, longModel ? line.ModelNo : null,
+                        typeText is null ? line.ItemName : null }
+                    .Where(x => !string.IsNullOrWhiteSpace(x) && !Mentions(title, x!))
+                    .Select(x => Printable(x!.Trim())!)
                     .Distinct(StringComparer.OrdinalIgnoreCase)
                     .ToList();
                 if (extra.Count > 0)
                     cell.Item().PaddingTop(1).Text(string.Join("  ·  ", extra))
-                        .FontSize(7.5f).FontColor(InkSoft);
+                        .FontSize(7f).LineHeight(1.1f).FontColor(Muted);
             }
-
-            if (!string.IsNullOrWhiteSpace(line.Description))
+            else if (!string.IsNullOrWhiteSpace(line.Description))
                 cell.Item().PaddingTop(1).Text(Printable(line.Description)!)
                     .FontSize(7f).LineHeight(1.1f).FontColor(Muted);
 

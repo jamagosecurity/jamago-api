@@ -77,15 +77,17 @@ public class BoqPdfCompactTests
     {
         (string Type, string Model, string Desc)[] services =
         [
+            ("Cable Pulling, Installation & Termination", "Cable Pulling", "Cable Pulling, Installation & Termination of Network ,Power and Fiber Cables"),
             ("Installation, Configuration & Camera Alignment", "Installation, Configuration & Camera Alignment", "Installation, Configuration & Camera Alignment"),
             ("Testing and Commissioning", "Testing and Commissioning", "Testing and Commissioning"),
             ("Supply and installation of GI/PVC Conduits and other Related", "Supply and installation of GI/PVC Conduits", "Supply and installation of GI/PVC Conduits and other Related Components"),
+            ("Civil works", "Civil works", "Civil works, including interlock removal and reinstallation, ground excavation, and pole mounting installation"),
             ("Moi SSD License Approval ( DSA & DIA )", "Moi SSD License Approval ( DSA& DIA )", "Moi SSD License Approval (DSA & DIA)"),
         ];
-        var lines = services.Select((x, i) => new BoqPdfLine($"10.{i + 2}", "Service", x.Model, "Jama Go", x.Type, "Lot", 1, 1000m, 1000m)
+        var lines = services.Select((x, i) => new BoqPdfLine($"11.{i + 1}", "Service", x.Model, "Jama Go", x.Type, "Lot", 1, 1000m, 1000m)
             { Description = x.Desc, Image = Photo }).ToList();
         return new BoqPdfModel("JMG-TEST", "Project", "Doha", "Client", "+974 5555 0000", new DateOnly(2026, 12, 1), "Draft",
-            null, "Staff", 4000m, 100m, 3900m, [new BoqPdfSection("10", "Services", 4000m, lines)]) { IncludeTermsPage = false };
+            null, "Staff", 4000m, 100m, 3900m, [new BoqPdfSection("11", "Services", 6000m, lines)]) { IncludeTermsPage = false };
     }
 
     [Fact]
