@@ -1287,14 +1287,27 @@ public sealed class BoqPdfGenerator : IBoqPdfGenerator
         // Type column shows its short name ("Service"), Model a dash, and the
         // sentence moves to Description as the bold title, like a product name.
         var longType = TooLongFor(line.Type, 11);
-        var longModel = TooLongFor(line.ModelNo, 20);
-        var service = longType || longModel;
+        // A real model number has digits (DS-2CD2043G2). Plain words that the
+        // description already says ("Civil works") are not a model.
+        var wordyModel = !string.IsNullOrWhiteSpace(line.ModelNo) && !line.ModelNo.Any(char.IsDigit)
+            && Mentions($"{line.Description} {line.Type} {line.ItemName}", line.ModelNo);
+        var longModel = TooLongFor(line.ModelNo, 20) || wordyModel;
+        // A generic name ("Service") with a description: the description is what
+        // the client reads, so it becomes the bold title.
+        var genericName = line.ItemName.Trim().Length <= 12 && !line.ItemName.Any(char.IsDigit)
+            && !string.IsNullOrWhiteSpace(line.Description)
+            && (longModel || string.IsNullOrWhiteSpace(line.ModelNo));
+        var service = longType || longModel || genericName;
 
         var typeText = longType
             ? (line.ItemName.Trim().Length <= 12 ? line.ItemName.Trim() : null)
             : line.Type;
         Body(table.Cell(), shaded).Text(Dash(Printable(typeText))).FontSize(8f).FontColor(InkSoft);
-        Body(table.Cell(), shaded).Text(Dash(Printable(longModel ? null : line.ModelNo))).FontSize(7.5f).FontColor(InkSoft);
+        // No model (every service line): the description takes the Model space
+        // too, instead of leaving an empty cell with a dash in it.
+        var noModel = longModel || string.IsNullOrWhiteSpace(line.ModelNo);
+        if (!noModel)
+            Body(table.Cell(), shaded).Text(Printable(line.ModelNo)!).FontSize(7.5f).FontColor(InkSoft);
 
         // The service's own words: its description, else its long type or model.
         var title = service
@@ -1302,7 +1315,7 @@ public sealed class BoqPdfGenerator : IBoqPdfGenerator
                 .FirstOrDefault(x => !string.IsNullOrWhiteSpace(x))?.Trim() ?? line.ItemName
             : line.ItemName;
 
-        Body(table.Cell(), shaded).Column(cell =>
+        Body(table.Cell().ColumnSpan(noModel ? 2u : 1u), shaded).Column(cell =>
         {
             cell.Item().Text(Printable(title)).FontSize(8.5f).Bold().FontColor(Ink);
 
