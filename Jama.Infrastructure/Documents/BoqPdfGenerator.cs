@@ -19,8 +19,9 @@ namespace Jama.Infrastructure.Documents;
 /// </summary>
 public sealed class BoqPdfGenerator : IBoqPdfGenerator
 {
-    private static readonly Color Brand = Color.FromHex("#2594D2");
-    private static readonly Color BrandStrong = Color.FromHex("#1A7BB5");
+    // Headings, rules and links: the deep navy the user picked (was #2594D2 / #1A7BB5).
+    private static readonly Color Brand = Color.FromHex("#1E2A5A");
+    private static readonly Color BrandStrong = Color.FromHex("#1E2A5A");
     private static readonly Color Accent = Color.FromHex("#C2660F");
     private static readonly Color Ink = Color.FromHex("#0F2846");
     private static readonly Color InkSoft = Color.FromHex("#3E5872");
