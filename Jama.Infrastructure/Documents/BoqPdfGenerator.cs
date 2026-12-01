@@ -1164,7 +1164,7 @@ public sealed class BoqPdfGenerator : IBoqPdfGenerator
             if (showImages) HeaderCell(table.Cell(), "Image", HAlign.Center);
             HeaderCell(table.Cell(), "Type", HAlign.Left);
             HeaderCell(table.Cell(), "Model", HAlign.Left);
-            HeaderCell(table.Cell(), "Description", HAlign.Left);
+            HeaderCell(table.Cell(), "Description", HAlign.Center);
             HeaderCell(table.Cell(), "Unit", HAlign.Center);
             HeaderCell(table.Cell(), "Qty", HAlign.Center);
             HeaderCell(table.Cell(), "Unit Price", HAlign.Right);
@@ -1190,8 +1190,10 @@ public sealed class BoqPdfGenerator : IBoqPdfGenerator
     {
         {
             var first = true;
+            var number = 0;
             foreach (var section in model.Sections)
             {
+                var firstNumber = section.Lines.Count > 0 ? ++number : number;
                 // The band and the section's first item travel together, so a
                 // band never sits alone at the foot of a page.
                 column.Item().PaddingTop(first ? 0 : 6).ShowEntire().Column(head =>
@@ -1201,9 +1203,7 @@ public sealed class BoqPdfGenerator : IBoqPdfGenerator
                     {
                         ItemColumns(table, showImages);
                         if (section.Lines.Count > 0)
-                            ComposeLine(table, section.Lines[0], false, showImages);
-                        else
-                            ComposeSectionTotal(table, section, showImages);
+                            ComposeLine(table, section.Lines[0], firstNumber, false, showImages);
                     });
                 });
 
@@ -1216,18 +1216,14 @@ public sealed class BoqPdfGenerator : IBoqPdfGenerator
                 {
                     var line = section.Lines[i];
                     var shaded = i % 2 == 1;
+                    var lineNumber = ++number;
                     column.Item().ShowEntire().Table(table =>
                     {
                         ItemColumns(table, showImages);
-                        ComposeLine(table, line, shaded, showImages);
+                        ComposeLine(table, line, lineNumber, shaded, showImages);
                     });
                 }
 
-                column.Item().Table(table =>
-                {
-                    ItemColumns(table, showImages);
-                    ComposeSectionTotal(table, section, showImages);
-                });
             }
         }
     }
@@ -1252,13 +1248,14 @@ public sealed class BoqPdfGenerator : IBoqPdfGenerator
             });
     }
 
-    private static void ComposeLine(TableDescriptor table, BoqPdfLine line, bool shaded, bool showImages)
+    private static void ComposeLine(TableDescriptor table, BoqPdfLine line, int number, bool shaded, bool showImages)
     {
         // Zebra striping on odd rows only: an opaque fill on the rest would
         // blank out the watermark behind the table.
         var mediaHeight = showImages ? MediaBoxHeight : BrandBoxHeight;
 
-        Body(table.Cell(), shaded).AlignCenter().Text(line.Number).FontSize(8).FontColor(Muted);
+        // One running number through the whole quotation: 1, 2, 3 … (not 1.1, 1.2).
+        Body(table.Cell(), shaded).AlignCenter().Text(number.ToString()).FontSize(8).FontColor(Muted);
 
         // Brand and image share one box height and one anchor, so their centres
         // line up however tall the description grows.
@@ -1317,7 +1314,7 @@ public sealed class BoqPdfGenerator : IBoqPdfGenerator
 
         Body(table.Cell().ColumnSpan(noModel ? 2u : 1u), shaded).Column(cell =>
         {
-            cell.Item().Text(Printable(title)).FontSize(8.5f).Bold().FontColor(Ink);
+            cell.Item().AlignCenter().Text(Printable(title)).AlignCenter().FontSize(8.5f).FontColor(Ink);
 
             if (service)
             {
@@ -1330,11 +1327,11 @@ public sealed class BoqPdfGenerator : IBoqPdfGenerator
                     .Distinct(StringComparer.OrdinalIgnoreCase)
                     .ToList();
                 if (extra.Count > 0)
-                    cell.Item().PaddingTop(1).Text(string.Join("  ·  ", extra))
+                    cell.Item().PaddingTop(1).AlignCenter().Text(string.Join("  ·  ", extra)).AlignCenter()
                         .FontSize(7f).LineHeight(1.1f).FontColor(Muted);
             }
             else if (!string.IsNullOrWhiteSpace(line.Description))
-                cell.Item().PaddingTop(1).Text(Printable(line.Description)!)
+                cell.Item().PaddingTop(1).AlignCenter().Text(Printable(line.Description)!).AlignCenter()
                     .FontSize(7f).LineHeight(1.1f).FontColor(Muted);
 
             // Right-to-left on the cell, not the string, so Arabic punctuation
@@ -1351,25 +1348,6 @@ public sealed class BoqPdfGenerator : IBoqPdfGenerator
         Body(table.Cell(), shaded).AlignCenter().Text(Qty(line.Quantity)).FontSize(8.5f);
         Body(table.Cell(), shaded).AlignRight().Text(Money(line.UnitRate)).FontSize(8.5f);
         Body(table.Cell(), shaded).AlignRight().Text(Money(line.LineTotal)).FontSize(8.5f).Bold();
-    }
-
-    /// <summary>The section's money under Total Amount, where a reader adding
-    /// the rows up arrives at it.</summary>
-    private static void ComposeSectionTotal(TableDescriptor table, BoqPdfSection section, bool showImages)
-    {
-        table.Cell().ColumnSpan(showImages ? 9u : 8u)
-            .BorderTop(1).BorderColor(PanelBorder)
-            .PaddingVertical(4).PaddingHorizontal(5)
-            .AlignRight()
-            .Text($"Section {section.Number} total")
-            .FontSize(7.5f).Bold().FontColor(Muted).LetterSpacing(0.04f);
-
-        table.Cell()
-            .BorderTop(1).BorderColor(PanelBorder)
-            .PaddingVertical(4).PaddingHorizontal(5)
-            .AlignRight()
-            .Text(Money(section.Subtotal))
-            .FontSize(8.5f).Bold().FontColor(BrandStrong);
     }
 
     /// <summary>
