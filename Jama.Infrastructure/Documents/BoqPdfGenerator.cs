@@ -991,9 +991,6 @@ public sealed class BoqPdfGenerator : IBoqPdfGenerator
 
             column.Item().PaddingTop(5).Height(1.5f).Background(Brand);
 
-            // Column titles again, so a page of items opened on its own still
-            // says which figure is the price and which the total.
-            column.Item().PaddingTop(8).Element(x => ComposeItemTitles(x, ShowImages(model)));
         });
     }
 
@@ -1037,7 +1034,19 @@ public sealed class BoqPdfGenerator : IBoqPdfGenerator
             // every section, and a short section no longer leaves a gap behind it.
             column.Item().PaddingTop(10).Element(x => ComposeItems(x, model));
 
-            column.Item().PaddingTop(10).EnsureSpace(150).Element(x => ComposeTotal(x, model));
+            // The total and anything beside it print whole, never cut across two
+            // pages. Short notes sit beside the total; longer ones get the full
+            // width below it, also kept whole while they fit on one page.
+            var notes = model.Notes?.Trim();
+            var notesBeside = !string.IsNullOrEmpty(notes) && ShortNotes(notes);
+            column.Item().PaddingTop(10).ShowEntire()
+                .Element(x => ComposeTotal(x, model, notesBeside ? notes : null));
+
+            if (!string.IsNullOrEmpty(notes) && !notesBeside)
+            {
+                var block = column.Item().PaddingTop(12);
+                (notes.Length <= 2500 ? block.ShowEntire() : block).Element(x => ComposeNotes(x, notes));
+            }
 
         });
     }
@@ -1167,10 +1176,19 @@ public sealed class BoqPdfGenerator : IBoqPdfGenerator
     {
         var showImages = ShowImages(model);
 
-        container.Column(column =>
+        // Decoration: the column titles repeat at the top of every page the items
+        // run onto, and only those pages — not a last page that holds only the
+        // total and the notes.
+        container.Decoration(decoration =>
         {
-            column.Item().Element(x => ComposeItemTitles(x, showImages));
+            decoration.Before().Element(x => ComposeItemTitles(x, showImages));
+            decoration.Content().Column(column => ComposeSections(column, model, showImages));
+        });
+    }
 
+    private static void ComposeSections(ColumnDescriptor column, BoqPdfModel model, bool showImages)
+    {
+        {
             var first = true;
             foreach (var section in model.Sections)
             {
@@ -1211,7 +1229,7 @@ public sealed class BoqPdfGenerator : IBoqPdfGenerator
                     ComposeSectionTotal(table, section, showImages);
                 });
             }
-        });
+        }
     }
 
     private static void ComposeSectionBand(IContainer container, BoqPdfSection section)
@@ -1415,7 +1433,12 @@ public sealed class BoqPdfGenerator : IBoqPdfGenerator
             .BorderBottom(1).BorderColor(Line)
             .PaddingVertical(3).PaddingHorizontal(3);
 
-    private static void ComposeTotal(IContainer container, BoqPdfModel model)
+    /// <summary>Notes short enough to sit beside the total box without making
+    /// the block taller than the box itself by much.</summary>
+    private static bool ShortNotes(string notes) =>
+        notes.Length <= 320 && notes.Split('\n').Length <= 6;
+
+    private static void ComposeTotal(IContainer container, BoqPdfModel model, string? notesBeside)
     {
         // Nothing printed at all when none was given: a "Discount 0.00" line on
         // an ordinary quotation reads as an offer that was asked for and refused.
@@ -1428,8 +1451,8 @@ public sealed class BoqPdfGenerator : IBoqPdfGenerator
                 // The total stays on the right, under the amounts it sums. The
                 // notes use the space to its left, so they never spill onto a
                 // page of their own.
-                if (!string.IsNullOrWhiteSpace(model.Notes))
-                    row.RelativeItem().PaddingRight(14).Element(x => ComposeNotes(x, model.Notes!));
+                if (notesBeside is not null)
+                    row.RelativeItem().PaddingRight(14).Element(x => ComposeNotes(x, notesBeside));
                 else
                     row.RelativeItem();
 

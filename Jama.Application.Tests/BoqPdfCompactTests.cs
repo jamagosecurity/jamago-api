@@ -99,4 +99,45 @@ public class BoqPdfCompactTests
         Assert.Contains("Commissioning", words);
         Assert.DoesNotContain("Commissionin", words);
     }
+
+    private const string LongNotes = """
+        • HDD pricing and availability are valid for 7 days from the quotation date due to market price changes and stock availability.
+
+        • Any additional work, modifications, or scope changes arising from instructions, comments, or requirements issued by MOI-SSD during design submission, approval, or inspection processes are excluded from this proposal and shall be subject to separate quotation and approval.
+
+        • In case additional cameras are added, storage requirements and power (UPS) calculations will vary accordingly.
+
+        • Our Price allows for only the items/scope that are mentioned in the Quote/ Proposal.
+        """;
+
+    public static BoqPdfModel LongNotesQuote(int cameras) => CameraQuote(cameras) with { Notes = LongNotes };
+
+    public static BoqPdfModel CameraQuote(int cameras)
+    {
+        var model = CameraQuote();
+        var lines = Enumerable.Range(0, cameras).Select(i => model.Sections[0].Lines[i % 9] with { Number = $"1.{i + 1}" }).ToList();
+        return model with { Sections = [model.Sections[0] with { Lines = lines }] };
+    }
+
+    [Theory]
+    [InlineData(3)]
+    [InlineData(5)]
+    [InlineData(7)]
+    [InlineData(9)]
+    public void Long_notes_print_whole_and_a_page_without_items_has_no_column_titles(int cameras)
+    {
+        QuestPDF.Settings.License = QuestPDF.Infrastructure.LicenseType.Community;
+        using var pdf = PdfDocument.Open(new BoqPdfGenerator().Generate(LongNotesQuote(cameras)));
+        var pages = Enumerable.Range(1, pdf.NumberOfPages).Select(n => string.Join(" ", pdf.GetPage(n).GetWords().Select(w => w.Text))).ToList();
+
+        // Every note line lands on one page: the box is never cut in half.
+        Assert.Single(pages, p => p.Contains("NOTES"));
+        var notesPage = pages.Single(p => p.Contains("NOTES"));
+        Assert.Contains("HDD", notesPage);
+        Assert.Contains("Quote/ Proposal", notesPage);
+
+        // Column titles only where items are.
+        foreach (var page in pages.Skip(1).Where(p => !p.Contains("Bullet")))
+            Assert.DoesNotContain("Unit Price", page);
+    }
 }
