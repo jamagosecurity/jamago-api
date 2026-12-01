@@ -43,7 +43,7 @@ public sealed class BoqPdfGenerator : IBoqPdfGenerator
     private static readonly Color DraftRed = Color.FromHex("#47D1273D");
 
     private static readonly byte[] LogoBytes =
-        LoadEmbedded("Jama.Infrastructure.Documents.Assets.jamago-logo.png");
+        LoadEmbedded("Jama.Infrastructure.Documents.Assets.jamago-logo-navy.png");
 
     /// <summary>The tall quote lockup, pre-faded to the same ~10% the invoice
     /// watermark uses. QuestPDF has no opacity element, so the fade is baked into

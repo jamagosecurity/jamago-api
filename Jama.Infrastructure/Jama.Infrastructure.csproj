@@ -97,6 +97,7 @@
   <ItemGroup>
 
     <EmbeddedResource Include="Documents\Assets\jamago-logo.png" />
+    <EmbeddedResource Include="Documents\Assets\jamago-logo-navy.png" />
     <EmbeddedResource Include="Mail\Assets\email-logo.png" />
     <EmbeddedResource Include="Mail\Assets\moi-ssd.jpg" />
 
