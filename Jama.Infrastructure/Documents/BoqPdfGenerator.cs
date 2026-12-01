@@ -33,6 +33,8 @@ public sealed class BoqPdfGenerator : IBoqPdfGenerator
     private static readonly Color RowAlt = Color.FromHex("#66F2F8FC");
     private static readonly Color Line = Color.FromHex("#E3EBF1");
     private static readonly Color White = Color.FromHex("#FFFFFF");
+    /// <summary>The item table's title bar: the deep navy the user picked.</summary>
+    private static readonly Color TitleBarBg = Color.FromHex("#1E2A5A");
     /// <summary>The draft stamp's red, at ~28% alpha (8-digit ARGB hex — the
     /// same translucency trick <see cref="RowAlt"/> uses, since QuestPDF has no
     /// runtime opacity API). Strong enough to read clearly on white, faint
@@ -1125,17 +1127,19 @@ public sealed class BoqPdfGenerator : IBoqPdfGenerator
     private static void ItemColumns(TableDescriptor table, bool showImages) =>
         table.ColumnsDefinition(columns =>
         {
-            columns.ConstantColumn(28);   // s.no
-            columns.ConstantColumn(54);   // brand
-            if (showImages) columns.ConstantColumn(44);   // image
-            columns.ConstantColumn(44);   // type
-            columns.ConstantColumn(66);   // model
+            // Narrow fixed columns so the description gets the room: with photos
+            // it was 117pt wide and one camera's specs ran a whole page tall.
+            columns.ConstantColumn(26);   // s.no
+            columns.ConstantColumn(46);   // brand
+            if (showImages) columns.ConstantColumn(40);   // image
+            columns.ConstantColumn(40);   // type
+            columns.ConstantColumn(58);   // model
             columns.RelativeColumn(1);    // description
-            columns.ConstantColumn(34);   // unit — wide enough for "Point"
-            columns.ConstantColumn(26);   // qty
-            columns.ConstantColumn(54);   // unit price
+            columns.ConstantColumn(32);   // unit — wide enough for "Point"
+            columns.ConstantColumn(22);   // qty
+            columns.ConstantColumn(50);   // unit price
             // Sized for a bold seven-figure section total.
-            columns.ConstantColumn(72);   // total
+            columns.ConstantColumn(64);   // total
         });
 
     /// <summary>The column titles. Printed once above the first section and
@@ -1145,16 +1149,16 @@ public sealed class BoqPdfGenerator : IBoqPdfGenerator
         container.Table(table =>
         {
             ItemColumns(table, showImages);
-            HeaderCell(table.Cell(), "S.No", false);
-            HeaderCell(table.Cell(), "Brand", false);
-            if (showImages) HeaderCell(table.Cell(), "Image", false);
-            HeaderCell(table.Cell(), "Type", false);
-            HeaderCell(table.Cell(), "Model", false);
-            HeaderCell(table.Cell(), "Description", false);
-            HeaderCell(table.Cell(), "Unit", true);
-            HeaderCell(table.Cell(), "Qty", true);
-            HeaderCell(table.Cell(), "Unit Price", true);
-            HeaderCell(table.Cell(), "Total Amount", true);
+            HeaderCell(table.Cell(), "S.No", HAlign.Center);
+            HeaderCell(table.Cell(), "Brand", HAlign.Left);
+            if (showImages) HeaderCell(table.Cell(), "Image", HAlign.Center);
+            HeaderCell(table.Cell(), "Type", HAlign.Left);
+            HeaderCell(table.Cell(), "Model", HAlign.Left);
+            HeaderCell(table.Cell(), "Description", HAlign.Left);
+            HeaderCell(table.Cell(), "Unit", HAlign.Center);
+            HeaderCell(table.Cell(), "Qty", HAlign.Center);
+            HeaderCell(table.Cell(), "Unit Price", HAlign.Right);
+            HeaderCell(table.Cell(), "Total Amount", HAlign.Right);
         });
     }
 
@@ -1166,11 +1170,12 @@ public sealed class BoqPdfGenerator : IBoqPdfGenerator
         {
             column.Item().Element(x => ComposeItemTitles(x, showImages));
 
+            var first = true;
             foreach (var section in model.Sections)
             {
                 // The band and the section's first item travel together, so a
                 // band never sits alone at the foot of a page.
-                column.Item().PaddingTop(6).ShowEntire().Column(head =>
+                column.Item().PaddingTop(first ? 0 : 6).ShowEntire().Column(head =>
                 {
                     head.Item().Element(x => ComposeSectionBand(x, section));
                     head.Item().Table(table =>
@@ -1183,13 +1188,25 @@ public sealed class BoqPdfGenerator : IBoqPdfGenerator
                     });
                 });
 
+                first = false;
                 if (section.Lines.Count == 0) continue;
+
+                // One table per item so an item is never split across two pages,
+                // leaving its last spec lines alone at the top of the next one.
+                for (var i = 1; i < section.Lines.Count; i++)
+                {
+                    var line = section.Lines[i];
+                    var shaded = i % 2 == 1;
+                    column.Item().ShowEntire().Table(table =>
+                    {
+                        ItemColumns(table, showImages);
+                        ComposeLine(table, line, shaded, showImages);
+                    });
+                }
 
                 column.Item().Table(table =>
                 {
                     ItemColumns(table, showImages);
-                    for (var i = 1; i < section.Lines.Count; i++)
-                        ComposeLine(table, section.Lines[i], i % 2 == 1, showImages);
                     ComposeSectionTotal(table, section, showImages);
                 });
             }
@@ -1199,16 +1216,19 @@ public sealed class BoqPdfGenerator : IBoqPdfGenerator
     private static void ComposeSectionBand(IContainer container, BoqPdfSection section)
     {
         container.Background(SectionBg)
-            .BorderLeft(3).BorderColor(Brand)
             .PaddingVertical(5).PaddingHorizontal(8)
             .Row(row =>
             {
-                row.AutoItem().Text(section.Number)
-                    .FontSize(9.5f).Bold().FontColor(Brand);
-                row.RelativeItem().PaddingLeft(8).Text(section.Title)
-                    .FontSize(9.5f).Bold().FontColor(Ink);
+                // Equal side tracks keep the title dead centre of the band,
+                // however long the item count beside it runs.
+                row.ConstantItem(50);
+                row.RelativeItem().AlignCenter().Text(text =>
+                {
+                    text.Span($"{section.Number}.  ").FontSize(10).Bold().FontColor(Brand);
+                    text.Span(section.Title).FontSize(10).Bold().FontColor(BrandStrong);
+                });
                 var count = section.Lines.Count;
-                row.AutoItem().AlignMiddle().Text(count == 1 ? "1 item" : $"{count} items")
+                row.ConstantItem(50).AlignRight().AlignMiddle().Text(count == 1 ? "1 item" : $"{count} items")
                     .FontSize(7).FontColor(Muted);
             });
     }
@@ -1219,7 +1239,7 @@ public sealed class BoqPdfGenerator : IBoqPdfGenerator
         // blank out the watermark behind the table.
         var mediaHeight = showImages ? MediaBoxHeight : BrandBoxHeight;
 
-        Body(table.Cell(), shaded).Text(line.Number).FontColor(Muted);
+        Body(table.Cell(), shaded).AlignCenter().Text(line.Number).FontSize(8).FontColor(Muted);
 
         // Brand and image share one box height and one anchor, so their centres
         // line up however tall the description grows.
@@ -1227,7 +1247,7 @@ public sealed class BoqPdfGenerator : IBoqPdfGenerator
         if (BrandMark(line.Brand) is { } mark)
             // FitArea: a wide wordmark just gets smaller rather than overflowing
             // the 54pt column.
-            brandCell.Height(16).AlignLeft().Image(mark).FitArea();
+            brandCell.Height(14).AlignLeft().Image(mark).FitArea();
         else
             brandCell.AlignLeft().Text(Dash(line.Brand)).FontSize(8).FontColor(InkSoft);
 
@@ -1241,16 +1261,16 @@ public sealed class BoqPdfGenerator : IBoqPdfGenerator
                 photo.AlignCenter().Text(EmDash).FontSize(9).FontColor(Muted);
         }
 
-        Body(table.Cell(), shaded).Text(Dash(line.Type)).FontSize(7.5f).FontColor(InkSoft);
-        Body(table.Cell(), shaded).Text(Dash(line.ModelNo)).FontSize(7.5f).FontColor(InkSoft);
+        Body(table.Cell(), shaded).Text(Dash(Printable(line.Type))).FontSize(8f).FontColor(InkSoft);
+        Body(table.Cell(), shaded).Text(Dash(Printable(line.ModelNo))).FontSize(7.5f).FontColor(InkSoft);
 
         Body(table.Cell(), shaded).Column(cell =>
         {
-            cell.Item().Text(line.ItemName).Bold().FontColor(Ink);
+            cell.Item().Text(Printable(line.ItemName)).FontSize(8.5f).Bold().FontColor(Ink);
 
             if (!string.IsNullOrWhiteSpace(line.Description))
-                cell.Item().PaddingTop(1).Text(line.Description!)
-                    .FontSize(7.5f).FontColor(Muted);
+                cell.Item().PaddingTop(1).Text(Printable(line.Description)!)
+                    .FontSize(7f).LineHeight(1.1f).FontColor(Muted);
 
             // Right-to-left on the cell, not the string, so Arabic punctuation
             // lands on the correct end.
@@ -1262,10 +1282,10 @@ public sealed class BoqPdfGenerator : IBoqPdfGenerator
                     .FontSize(7.5f).FontColor(Muted);
         });
 
-        Body(table.Cell(), shaded).AlignRight().Text(Unit(line.Uom)).FontColor(InkSoft);
-        Body(table.Cell(), shaded).AlignRight().Text(Qty(line.Quantity));
-        Body(table.Cell(), shaded).AlignRight().Text(Money(line.UnitRate));
-        Body(table.Cell(), shaded).AlignRight().Text(Money(line.LineTotal)).Bold();
+        Body(table.Cell(), shaded).AlignCenter().Text(Unit(line.Uom)).FontSize(8).FontColor(InkSoft);
+        Body(table.Cell(), shaded).AlignCenter().Text(Qty(line.Quantity)).FontSize(8.5f);
+        Body(table.Cell(), shaded).AlignRight().Text(Money(line.UnitRate)).FontSize(8.5f);
+        Body(table.Cell(), shaded).AlignRight().Text(Money(line.LineTotal)).FontSize(8.5f).Bold();
     }
 
     /// <summary>The section's money under Total Amount, where a reader adding
@@ -1284,7 +1304,24 @@ public sealed class BoqPdfGenerator : IBoqPdfGenerator
             .PaddingVertical(4).PaddingHorizontal(5)
             .AlignRight()
             .Text(Money(section.Subtotal))
-            .FontSize(9f).Bold().FontColor(BrandStrong);
+            .FontSize(8.5f).Bold().FontColor(BrandStrong);
+    }
+
+    /// <summary>
+    /// Full-width forms (＞, ＝, （ …) pasted from Chinese spec sheets are not in
+    /// the document font and printed as empty boxes; they print as their
+    /// ordinary ASCII twins instead.
+    /// </summary>
+    internal static string? Printable(string? value)
+    {
+        if (string.IsNullOrEmpty(value)) return value;
+        var chars = value.ToCharArray();
+        for (var i = 0; i < chars.Length; i++)
+        {
+            if (chars[i] is >= '\uFF01' and <= '\uFF5E') chars[i] = (char)(chars[i] - 0xFEE0);
+            else if (chars[i] == '\u3000') chars[i] = ' ';
+        }
+        return new string(chars);
     }
 
     /// <summary>Brand box height when no line has a photo: the mark alone needs
@@ -1322,17 +1359,21 @@ public sealed class BoqPdfGenerator : IBoqPdfGenerator
     internal static string Dash(string? value) =>
         string.IsNullOrWhiteSpace(value) ? EmDash : value;
 
-    private static void HeaderCell(IContainer container, string text, bool alignRight)
+    private enum HAlign { Left, Center, Right }
+
+    /// <summary>Each title sits exactly as the values under it do: left over
+    /// left, centred over centred, right over right.</summary>
+    private static void HeaderCell(IContainer container, string text, HAlign align)
     {
-        var cell = container.Background(BrandStrong).PaddingVertical(5).PaddingHorizontal(5);
-        var styled = alignRight ? cell.AlignRight() : cell;
-        styled.Text(text).FontSize(7).Bold().FontColor(White);
+        var cell = container.Background(TitleBarBg).PaddingVertical(6).PaddingHorizontal(3).AlignMiddle();
+        var styled = align switch { HAlign.Right => cell.AlignRight(), HAlign.Center => cell.AlignCenter(), _ => cell.AlignLeft() };
+        styled.Text(text).FontSize(7.2f).Bold().FontColor(White);
     }
 
     private static IContainer Body(IContainer container, bool shaded) =>
         (shaded ? container.Background(RowAlt) : container)
             .BorderBottom(1).BorderColor(Line)
-            .PaddingVertical(3).PaddingHorizontal(5);
+            .PaddingVertical(3).PaddingHorizontal(3);
 
     private static void ComposeTotal(IContainer container, BoqPdfModel model)
     {

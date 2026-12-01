@@ -48,4 +48,28 @@ public class BoqPdfCompactTests
     {
         Assert.Equal(2, Pages(Model(false, 1, 1, notes: "Delivery within 3 days.")));
     }
+
+    private const string LongSpec = "2MP IR Vari-focal Bullet WizMind Network Camera, 2MP 1/2.8\" CMOS, 1920 (H) × 1080 (V), 0.002 lux@F1.5 (Color, 30 IRE); 0.0002 lux@F1.5 (B/W, 30 IRE); 0 lux (Illuminator on), S/N Ratio \uFF1E 56 dB, Up to 60 m (197 ft) IR illumination, motorized vari-focal 2.7–13.5 mm lens, 120 dB WDR, IP67 and IK10.";
+
+    public static BoqPdfModel CameraQuote()
+    {
+        var lines = Enumerable.Range(1, 9).Select(i => new BoqPdfLine(
+            $"1.{i}", $"DH-IPC-HFW2241T-ZS - 2MP IR Vari-focal Bullet WizMind Network Camera", "DH-IPC-HFW2241T-ZS", "Dahua", "Bullet", "Piece", 5, 486m, 2430m)
+        { Description = LongSpec, Image = Photo }).ToList();
+        return new BoqPdfModel("JMG-TEST", "Project", "Doha", "Client", "+974 5555 0000", new DateOnly(2026, 12, 1), "Draft",
+            null, "Staff", 21870m, 0m, 21870m, [new BoqPdfSection("1", "Main CCTV System", 21870m, lines)]) { IncludeTermsPage = false };
+    }
+
+    [Fact]
+    public void Cameras_with_photos_and_long_specs_fit_several_to_a_page()
+    {
+        // Cover + items: nine cameras with full specs used to take three item pages.
+        Assert.InRange(Pages(CameraQuote()), 2, 3);
+    }
+
+    [Fact]
+    public void Full_width_signs_print_as_ordinary_ones()
+    {
+        Assert.Equal("S/N Ratio > 56 dB(x=1)", BoqPdfGenerator.Printable("S/N Ratio \uFF1E 56 dB\uFF08x\uFF1D1\uFF09"));
+    }
 }
