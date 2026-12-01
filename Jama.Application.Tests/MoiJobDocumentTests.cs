@@ -111,4 +111,22 @@ public class MoiJobDocumentTests
         Assert.Empty(storage.Files);
         Assert.Empty(context.MoiJobDocuments);
     }
+
+    [Theory]
+    [InlineData("Completed")]
+    [InlineData("Sent")]
+    [InlineData("Closed")]
+    public async Task The_technician_still_opens_the_files_after_the_job_is_finished(string status)
+    {
+        var (context, job) = await SeedAsync();
+        var storage = new MemoryStorage();
+        var added = await new AddMoiJobDocumentCommandHandler(context, storage, new FakeUser(Admin, Permissions.MoiJobManage), TimeProvider.System)
+            .Handle(Upload(job.Id, Pdf, "Drawing.pdf"), default);
+        job.Status = status;
+        await context.SaveChangesAsync();
+
+        var opened = await new GetMoiJobDocumentQueryHandler(context, storage, new FakeUser(Technician, Permissions.MoiJobWork))
+            .Handle(new GetMoiJobDocumentQuery(added.Data!.Id), default);
+        Assert.True(opened.Succeeded);
+    }
 }
