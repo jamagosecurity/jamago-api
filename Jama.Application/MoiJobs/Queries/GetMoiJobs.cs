@@ -14,7 +14,7 @@ public sealed class GetMoiJobsQueryHandler(IApplicationDbContext context)
     public async Task<ApiResult<IReadOnlyList<MoiJobDto>>> Handle(
         GetMoiJobsQuery request, CancellationToken cancellationToken)
     {
-        var jobs = await context.MoiJobs.AsNoTracking().Include(x => x.Lines).Include(x => x.Events).Include(x => x.Payments)
+        var jobs = await context.MoiJobs.AsNoTracking().Include(x => x.Lines).Include(x => x.Events).Include(x => x.Payments).Include(x => x.Documents)
             .OrderByDescending(x => x.CreatedAt)
             .ToListAsync(cancellationToken);
         return ApiResult<IReadOnlyList<MoiJobDto>>.Success(jobs.Select(MoiJobRules.ToDto).ToList());
@@ -45,7 +45,7 @@ public sealed class GetMyMoiJobsQueryHandler(IApplicationDbContext context, ICur
     public async Task<ApiResult<IReadOnlyList<MoiJobDto>>> Handle(
         GetMyMoiJobsQuery request, CancellationToken cancellationToken)
     {
-        var jobs = await context.MoiJobs.AsNoTracking().Include(x => x.Lines).Include(x => x.Events).Include(x => x.Payments)
+        var jobs = await context.MoiJobs.AsNoTracking().Include(x => x.Lines).Include(x => x.Events).Include(x => x.Payments).Include(x => x.Documents)
             .Where(x => x.AssignedToId == actor.UserId)
             .OrderByDescending(x => x.CreatedAt)
             .ToListAsync(cancellationToken);

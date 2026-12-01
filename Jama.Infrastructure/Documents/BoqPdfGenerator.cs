@@ -470,7 +470,7 @@ public sealed class BoqPdfGenerator : IBoqPdfGenerator
                 page.Background().Element(ComposeWatermark);
                 if (model.Watermark) page.Foreground().Element(ComposeDraftStamp);
                 page.Header().Element(header => ComposeHeader(header, model));
-                page.Content().PaddingTop(14).Element(content => ComposeContent(content, model));
+                page.Content().PaddingTop(10).Element(content => ComposeContent(content, model));
                 page.Footer().Element(footer => ComposeFooter(footer, model));
             });
         }).GeneratePdf();
@@ -959,6 +959,43 @@ public sealed class BoqPdfGenerator : IBoqPdfGenerator
 
     private static void ComposeHeader(IContainer container, BoqPdfModel model)
     {
+        // Full letterhead on the first priced page only; the pages after it get a
+        // slim strip so the items, not the logo, fill the page.
+        container.Column(outer =>
+        {
+            outer.Item().ShowOnce().Element(x => ComposeFullHeader(x, model));
+            outer.Item().SkipOnce().Element(x => ComposeSlimHeader(x, model));
+        });
+    }
+
+    private static void ComposeSlimHeader(IContainer container, BoqPdfModel model)
+    {
+        container.Column(column =>
+        {
+            column.Item().Row(row =>
+            {
+                if (LogoBytes.Length > 0)
+                    row.ConstantItem(84).AlignMiddle().Image(LogoBytes).FitWidth();
+                else
+                    row.RelativeItem().Text("JAMA GO").FontSize(12).Bold().FontColor(Brand);
+
+                row.RelativeItem().AlignRight().AlignMiddle().Text(text =>
+                {
+                    text.Span("QUOTATION   ").FontSize(10).Bold().FontColor(BrandStrong);
+                    text.Span(NumberWithRevision(model)).FontSize(9).Bold().FontColor(Ink);
+                });
+            });
+
+            column.Item().PaddingTop(5).Height(1.5f).Background(Brand);
+
+            // Column titles again, so a page of items opened on its own still
+            // says which figure is the price and which the total.
+            column.Item().PaddingTop(8).Element(x => ComposeItemTitles(x, ShowImages(model)));
+        });
+    }
+
+    private static void ComposeFullHeader(IContainer container, BoqPdfModel model)
+    {
         container.Column(column =>
         {
             column.Item().Row(row =>
@@ -992,13 +1029,13 @@ public sealed class BoqPdfGenerator : IBoqPdfGenerator
         {
             column.Item().Element(x => ComposeDetails(x, model));
 
-            foreach (var section in model.Sections)
-                column.Item().PaddingTop(12).Element(x => ComposeSection(x, section));
+            // One continuous table for every section, not a table per section: the
+            // column titles repeat once at the top of each page instead of above
+            // every section, and a short section no longer leaves a gap behind it.
+            column.Item().PaddingTop(10).Element(x => ComposeItems(x, model));
 
-            column.Item().PaddingTop(14).Element(x => ComposeTotal(x, model));
+            column.Item().PaddingTop(10).EnsureSpace(150).Element(x => ComposeTotal(x, model));
 
-            if (!string.IsNullOrWhiteSpace(model.Notes))
-                column.Item().PaddingTop(12).Element(x => ComposeNotes(x, model.Notes!));
         });
     }
 
@@ -1077,160 +1114,187 @@ public sealed class BoqPdfGenerator : IBoqPdfGenerator
             .PaddingVertical(6).PaddingHorizontal(9)
             .AlignMiddle();
 
-    private static void ComposeSection(IContainer container, BoqPdfSection section)
-    {
-        container.Column(column =>
+    /// <summary>The Image column only prints when some line has a photo. A
+    /// column of dashes cost 44pt of width, and that width squeezed the
+    /// description into three or four lines per item.</summary>
+    private static bool ShowImages(BoqPdfModel model) =>
+        model.Sections.Any(s => s.Lines.Any(l => l.Image is { Length: > 0 }));
+
+    /// <summary>Same widths for the column titles and every section's rows, so
+    /// separate tables still line up as one. A4 less 28pt margins = 539pt.</summary>
+    private static void ItemColumns(TableDescriptor table, bool showImages) =>
+        table.ColumnsDefinition(columns =>
         {
-            // Section heading doubles as the table's caption, so a section that
-            // breaks across pages still says what it is.
-            // Three tracks with matching outer widths, so the title sits dead
-            // centre of the band however long the subtotal beside it runs. A
-            // centred RelativeItem would be pushed off by the subtotal's width.
-            column.Item().Background(SectionBg).Padding(7)
-                .AlignCenter()
-                .Text($"{section.Number}.  {section.Title}")
-                .FontSize(10).Bold().FontColor(BrandStrong);
+            columns.ConstantColumn(28);   // s.no
+            columns.ConstantColumn(54);   // brand
+            if (showImages) columns.ConstantColumn(44);   // image
+            columns.ConstantColumn(44);   // type
+            columns.ConstantColumn(66);   // model
+            columns.RelativeColumn(1);    // description
+            columns.ConstantColumn(34);   // unit — wide enough for "Point"
+            columns.ConstantColumn(26);   // qty
+            columns.ConstantColumn(54);   // unit price
+            // Sized for a bold seven-figure section total.
+            columns.ConstantColumn(72);   // total
+        });
 
-            column.Item().Table(table =>
-            {
-                // The client's own layout: image, brand, model and description
-                // each get a column instead of being stacked into one cell.
-                // Page is A4 less 28pt margins = 539pt, so the fixed columns
-                // total 432 and description takes what is left.
-                table.ColumnsDefinition(columns =>
-                {
-                    columns.ConstantColumn(30);   // s.no
-                    columns.ConstantColumn(54);   // brand
-                    columns.ConstantColumn(46);   // image
-                    columns.ConstantColumn(44);   // type
-                    columns.ConstantColumn(66);   // model
-                    columns.RelativeColumn(1);    // description
-                    columns.ConstantColumn(38);   // unit — wide enough for "Point"
-                    columns.ConstantColumn(28);   // qty
-                    columns.ConstantColumn(52);   // unit price
-                    // 74, not 62. The section total prints larger and bolder
-                    // than the line totals under it, so it was the first thing
-                    // to run out of room: 62 less 10pt of cell padding left
-                    // 52pt, and "12,265.39" set bold needed more, so the figure
-                    // broke across two lines with the last digit alone on the
-                    // second — on the one number in the section a reader checks.
-                    // 64pt of usable width holds a seven-figure total.
-                    columns.ConstantColumn(74);   // total
-                });
-
-                table.Header(header =>
-                {
-                    HeaderCell(header.Cell(), "S.No", false);
-                    HeaderCell(header.Cell(), "Brand", false);
-                    HeaderCell(header.Cell(), "Image", false);
-                    HeaderCell(header.Cell(), "Type", false);
-                    HeaderCell(header.Cell(), "Model", false);
-                    HeaderCell(header.Cell(), "Description", false);
-                    HeaderCell(header.Cell(), "Unit", true);
-                    HeaderCell(header.Cell(), "Qty", true);
-                    HeaderCell(header.Cell(), "Unit Price", true);
-                    HeaderCell(header.Cell(), "Total Amount", true);
-                });
-
-                var index = 0;
-                foreach (var line in section.Lines)
-                {
-                    // Zebra striping so a long section stays readable across a row.
-                    // Odd rows only: an opaque white fill on the rest would blank
-                    // out the watermark behind the table.
-                    var shaded = index++ % 2 == 1;
-
-                    Body(table.Cell(), shaded).Text(line.Number).FontColor(Muted);
-
-                    // Brand and image share one box height and one anchor, and
-                    // that is the whole point of the next few lines.
-                    //
-                    // They used to disagree. The photo read .Height(38) BEFORE
-                    // .AlignMiddle(), so the 38pt box was pinned to the top of
-                    // the row and the picture centred inside it; the brand read
-                    // .AlignMiddle() first, so its 18pt box was centred in the
-                    // whole row instead. On a short row the two land in much the
-                    // same place, which is why this survived. On a row as tall
-                    // as its description — every camera line, in other words —
-                    // the photo sat at the top and the maker's mark floated a
-                    // centimetre below it, against a different row's text.
-                    //
-                    // Same box, same anchor, content centred within: their
-                    // centres now coincide however tall the description grows.
-                    var brandCell = Body(table.Cell(), shaded).AlignTop().Height(MediaBoxHeight).AlignMiddle();
-                    if (BrandMark(line.Brand) is { } mark)
-                        // FitArea, not FitHeight: a wide wordmark scaled to a
-                        // fixed height overflows a 54pt column, which QuestPDF
-                        // reports as conflicting size constraints rather than
-                        // clipping. Bounded both ways, it just gets smaller.
-                        brandCell.Height(18).AlignLeft().Image(mark).FitArea();
-                    else
-                        brandCell.AlignLeft().Text(Dash(line.Brand)).FontColor(InkSoft);
-
-                    // Fixed box, as the editor has: a source photo may be
-                    // 4000px wide or 200px tall and every row must still show
-                    // the same size picture. FitArea contains it inside the box
-                    // rather than cropping the camera out of its own thumbnail.
-                    var photo = Body(table.Cell(), shaded).AlignTop().Height(MediaBoxHeight).AlignMiddle();
-                    if (line.Image is { Length: > 0 })
-                        photo.AlignCenter().Image(line.Image).FitArea();
-                    else
-                        photo.AlignCenter().Text(EmDash).FontSize(9).FontColor(Muted);
-                    // Type before model, the order a specifier chooses them in:
-                    // a brand, then the form factor, then the model that is both.
-                    Body(table.Cell(), shaded).Text(Dash(line.Type)).FontSize(8).FontColor(InkSoft);
-                    Body(table.Cell(), shaded).Text(Dash(line.ModelNo)).FontSize(8).FontColor(InkSoft);
-
-                    Body(table.Cell(), shaded).Column(cell =>
-                    {
-                        cell.Item().Text(line.ItemName).Bold().FontColor(Ink);
-
-                        if (!string.IsNullOrWhiteSpace(line.Description))
-                            cell.Item().PaddingTop(1).Text(line.Description!)
-                                .FontSize(7.5f).FontColor(Muted);
-
-                        // Right-to-left on the cell, not the string: Arabic set in
-                        // a left-to-right flow puts its punctuation on the wrong
-                        // end of the line.
-                        if (!string.IsNullOrWhiteSpace(line.DescriptionAr))
-                            cell.Item().PaddingTop(1)
-                                .ContentFromRightToLeft()
-                                .Text(line.DescriptionAr!)
-                                .FontFamily(DocumentFonts.Arabic)
-                                .FontSize(7.5f).FontColor(Muted);
-                    });
-
-                    Body(table.Cell(), shaded).AlignRight().Text(Unit(line.Uom)).FontColor(InkSoft);
-                    Body(table.Cell(), shaded).AlignRight().Text(Qty(line.Quantity));
-                    Body(table.Cell(), shaded).AlignRight().Text(Money(line.UnitRate));
-                    Body(table.Cell(), shaded).AlignRight().Text(Money(line.LineTotal)).Bold();
-                }
-
-                // The section's money under Total Amount, where a reader adding
-                // the rows up arrives at it — not beside the heading.
-                table.Cell().ColumnSpan(8)
-                    .BorderTop(1).BorderColor(PanelBorder)
-                    .PaddingVertical(6).PaddingHorizontal(5)
-                    .AlignRight()
-                    .Text("Section total")
-                    .FontSize(7.5f).Bold().FontColor(Muted).LetterSpacing(0.06f);
-
-                table.Cell()
-                    .BorderTop(1).BorderColor(PanelBorder)
-                    .PaddingVertical(6).PaddingHorizontal(5)
-                    .AlignRight()
-                    .Text(Money(section.Subtotal))
-                    // 9, not 9.5: still larger than the lines it sums, with the
-                    // margin the wider column is there to guarantee.
-                    .FontSize(9f).Bold().FontColor(BrandStrong);
-            });
+    /// <summary>The column titles. Printed once above the first section and
+    /// again under the slim header of every later page.</summary>
+    private static void ComposeItemTitles(IContainer container, bool showImages)
+    {
+        container.Table(table =>
+        {
+            ItemColumns(table, showImages);
+            HeaderCell(table.Cell(), "S.No", false);
+            HeaderCell(table.Cell(), "Brand", false);
+            if (showImages) HeaderCell(table.Cell(), "Image", false);
+            HeaderCell(table.Cell(), "Type", false);
+            HeaderCell(table.Cell(), "Model", false);
+            HeaderCell(table.Cell(), "Description", false);
+            HeaderCell(table.Cell(), "Unit", true);
+            HeaderCell(table.Cell(), "Qty", true);
+            HeaderCell(table.Cell(), "Unit Price", true);
+            HeaderCell(table.Cell(), "Total Amount", true);
         });
     }
+
+    private static void ComposeItems(IContainer container, BoqPdfModel model)
+    {
+        var showImages = ShowImages(model);
+
+        container.Column(column =>
+        {
+            column.Item().Element(x => ComposeItemTitles(x, showImages));
+
+            foreach (var section in model.Sections)
+            {
+                // The band and the section's first item travel together, so a
+                // band never sits alone at the foot of a page.
+                column.Item().PaddingTop(6).ShowEntire().Column(head =>
+                {
+                    head.Item().Element(x => ComposeSectionBand(x, section));
+                    head.Item().Table(table =>
+                    {
+                        ItemColumns(table, showImages);
+                        if (section.Lines.Count > 0)
+                            ComposeLine(table, section.Lines[0], false, showImages);
+                        else
+                            ComposeSectionTotal(table, section, showImages);
+                    });
+                });
+
+                if (section.Lines.Count == 0) continue;
+
+                column.Item().Table(table =>
+                {
+                    ItemColumns(table, showImages);
+                    for (var i = 1; i < section.Lines.Count; i++)
+                        ComposeLine(table, section.Lines[i], i % 2 == 1, showImages);
+                    ComposeSectionTotal(table, section, showImages);
+                });
+            }
+        });
+    }
+
+    private static void ComposeSectionBand(IContainer container, BoqPdfSection section)
+    {
+        container.Background(SectionBg)
+            .BorderLeft(3).BorderColor(Brand)
+            .PaddingVertical(5).PaddingHorizontal(8)
+            .Row(row =>
+            {
+                row.AutoItem().Text(section.Number)
+                    .FontSize(9.5f).Bold().FontColor(Brand);
+                row.RelativeItem().PaddingLeft(8).Text(section.Title)
+                    .FontSize(9.5f).Bold().FontColor(Ink);
+                var count = section.Lines.Count;
+                row.AutoItem().AlignMiddle().Text(count == 1 ? "1 item" : $"{count} items")
+                    .FontSize(7).FontColor(Muted);
+            });
+    }
+
+    private static void ComposeLine(TableDescriptor table, BoqPdfLine line, bool shaded, bool showImages)
+    {
+        // Zebra striping on odd rows only: an opaque fill on the rest would
+        // blank out the watermark behind the table.
+        var mediaHeight = showImages ? MediaBoxHeight : BrandBoxHeight;
+
+        Body(table.Cell(), shaded).Text(line.Number).FontColor(Muted);
+
+        // Brand and image share one box height and one anchor, so their centres
+        // line up however tall the description grows.
+        var brandCell = Body(table.Cell(), shaded).AlignTop().Height(mediaHeight).AlignMiddle();
+        if (BrandMark(line.Brand) is { } mark)
+            // FitArea: a wide wordmark just gets smaller rather than overflowing
+            // the 54pt column.
+            brandCell.Height(16).AlignLeft().Image(mark).FitArea();
+        else
+            brandCell.AlignLeft().Text(Dash(line.Brand)).FontSize(8).FontColor(InkSoft);
+
+        if (showImages)
+        {
+            // Fixed box: every row shows the same size picture.
+            var photo = Body(table.Cell(), shaded).AlignTop().Height(mediaHeight).AlignMiddle();
+            if (line.Image is { Length: > 0 })
+                photo.AlignCenter().Image(line.Image).FitArea();
+            else
+                photo.AlignCenter().Text(EmDash).FontSize(9).FontColor(Muted);
+        }
+
+        Body(table.Cell(), shaded).Text(Dash(line.Type)).FontSize(7.5f).FontColor(InkSoft);
+        Body(table.Cell(), shaded).Text(Dash(line.ModelNo)).FontSize(7.5f).FontColor(InkSoft);
+
+        Body(table.Cell(), shaded).Column(cell =>
+        {
+            cell.Item().Text(line.ItemName).Bold().FontColor(Ink);
+
+            if (!string.IsNullOrWhiteSpace(line.Description))
+                cell.Item().PaddingTop(1).Text(line.Description!)
+                    .FontSize(7.5f).FontColor(Muted);
+
+            // Right-to-left on the cell, not the string, so Arabic punctuation
+            // lands on the correct end.
+            if (!string.IsNullOrWhiteSpace(line.DescriptionAr))
+                cell.Item().PaddingTop(1)
+                    .ContentFromRightToLeft()
+                    .Text(line.DescriptionAr!)
+                    .FontFamily(DocumentFonts.Arabic)
+                    .FontSize(7.5f).FontColor(Muted);
+        });
+
+        Body(table.Cell(), shaded).AlignRight().Text(Unit(line.Uom)).FontColor(InkSoft);
+        Body(table.Cell(), shaded).AlignRight().Text(Qty(line.Quantity));
+        Body(table.Cell(), shaded).AlignRight().Text(Money(line.UnitRate));
+        Body(table.Cell(), shaded).AlignRight().Text(Money(line.LineTotal)).Bold();
+    }
+
+    /// <summary>The section's money under Total Amount, where a reader adding
+    /// the rows up arrives at it.</summary>
+    private static void ComposeSectionTotal(TableDescriptor table, BoqPdfSection section, bool showImages)
+    {
+        table.Cell().ColumnSpan(showImages ? 9u : 8u)
+            .BorderTop(1).BorderColor(PanelBorder)
+            .PaddingVertical(4).PaddingHorizontal(5)
+            .AlignRight()
+            .Text($"Section {section.Number} total")
+            .FontSize(7.5f).Bold().FontColor(Muted).LetterSpacing(0.04f);
+
+        table.Cell()
+            .BorderTop(1).BorderColor(PanelBorder)
+            .PaddingVertical(4).PaddingHorizontal(5)
+            .AlignRight()
+            .Text(Money(section.Subtotal))
+            .FontSize(9f).Bold().FontColor(BrandStrong);
+    }
+
+    /// <summary>Brand box height when no line has a photo: the mark alone needs
+    /// far less than a picture does.</summary>
+    private const float BrandBoxHeight = 20;
 
     /// <summary>Box height shared by the Brand and Image cells. One constant
     /// because the two only line up while they agree, and they are set ten
     /// lines apart.</summary>
-    private const float MediaBoxHeight = 38;
+    private const float MediaBoxHeight = 34;
 
     private const string EmDash = "\u2014";
 
@@ -1268,7 +1332,7 @@ public sealed class BoqPdfGenerator : IBoqPdfGenerator
     private static IContainer Body(IContainer container, bool shaded) =>
         (shaded ? container.Background(RowAlt) : container)
             .BorderBottom(1).BorderColor(Line)
-            .PaddingVertical(4).PaddingHorizontal(5);
+            .PaddingVertical(3).PaddingHorizontal(5);
 
     private static void ComposeTotal(IContainer container, BoqPdfModel model)
     {
@@ -1280,9 +1344,13 @@ public sealed class BoqPdfGenerator : IBoqPdfGenerator
         {
             column.Item().Row(row =>
             {
-                // Left half stays empty: the total belongs on the same side as
-                // the amounts column it sums.
-                row.RelativeItem();
+                // The total stays on the right, under the amounts it sums. The
+                // notes use the space to its left, so they never spill onto a
+                // page of their own.
+                if (!string.IsNullOrWhiteSpace(model.Notes))
+                    row.RelativeItem().PaddingRight(14).Element(x => ComposeNotes(x, model.Notes!));
+                else
+                    row.RelativeItem();
 
                 row.ConstantItem(260).Column(totals =>
                 {

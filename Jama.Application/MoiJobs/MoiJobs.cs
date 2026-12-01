@@ -42,7 +42,12 @@ public sealed record MoiJobDto(
     IReadOnlyList<MoiJobEventDto>? Events = null,
     DateTime? ScheduledAt = null,
     decimal AmountPaid = 0,
-    IReadOnlyList<MoiJobPaymentDto>? Payments = null);
+    IReadOnlyList<MoiJobPaymentDto>? Payments = null,
+    IReadOnlyList<MoiJobDocumentDto>? Documents = null);
+
+/// <summary>A file attached for the technician. Kind: "Drawing", "Boq", "Storage" or "Other".</summary>
+public sealed record MoiJobDocumentDto(
+    Guid Id, string Kind, string FileName, string ContentType, long Size, string UploadedByName, DateTime UploadedAt);
 
 /// <summary>One payment on a job. HasReceipt: a receipt file can be downloaded.</summary>
 public sealed record MoiJobPaymentDto(
@@ -90,7 +95,11 @@ internal static class MoiJobRules
             .Select(e => new MoiJobEventDto(e.Action, e.ActorName, e.Note, e.Revision, e.AmountPayable, e.CreatedAt)).ToList(),
         job.ScheduledAt,
         job.Payments.Sum(p => p.Amount),
-        job.Payments.OrderBy(p => p.ReceivedOn).ThenBy(p => p.CreatedAt).Select(ToPaymentDto).ToList());
+        job.Payments.OrderBy(p => p.ReceivedOn).ThenBy(p => p.CreatedAt).Select(ToPaymentDto).ToList(),
+        job.Documents.OrderBy(d => MoiJobDocuments.KindOrder(d.Kind)).ThenBy(d => d.CreatedAt).Select(ToDocumentDto).ToList());
+
+    internal static MoiJobDocumentDto ToDocumentDto(MoiJobDocument d) =>
+        new(d.Id, d.Kind, d.FileName, d.ContentType, d.Size, d.UploadedByName, d.CreatedAt);
 
     internal static MoiJobPaymentDto ToPaymentDto(MoiJobPayment p) => new(
         p.Id, p.Method, p.Amount, p.ReceivedOn, p.CollectedByName, p.Note,

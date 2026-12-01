@@ -1920,6 +1920,61 @@ namespace Jama.Infrastructure.Data.Migrations
                         });
                 });
 
+            modelBuilder.Entity("Jama.Domain.Entities.MoiJobDocument", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid");
+
+                    b.Property<bool>("Compressed")
+                        .HasColumnType("boolean");
+
+                    b.Property<string>("ContentType")
+                        .IsRequired()
+                        .HasMaxLength(120)
+                        .HasColumnType("character varying(120)");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("FileName")
+                        .IsRequired()
+                        .HasMaxLength(260)
+                        .HasColumnType("character varying(260)");
+
+                    b.Property<string>("Kind")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)");
+
+                    b.Property<Guid>("MoiJobId")
+                        .HasColumnType("uuid");
+
+                    b.Property<long>("Size")
+                        .HasColumnType("bigint");
+
+                    b.Property<string>("StorageKey")
+                        .IsRequired()
+                        .HasMaxLength(400)
+                        .HasColumnType("character varying(400)");
+
+                    b.Property<DateTime?>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid>("UploadedById")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("UploadedByName")
+                        .IsRequired()
+                        .HasMaxLength(300)
+                        .HasColumnType("character varying(300)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("MoiJobId");
+
+                    b.ToTable("MoiJobDocuments", (string)null);
+                });
+
             modelBuilder.Entity("Jama.Domain.Entities.MoiJobEvent", b =>
                 {
                     b.Property<Guid>("Id")
@@ -3626,6 +3681,17 @@ namespace Jama.Infrastructure.Data.Migrations
                     b.Navigation("MaintenanceRequest");
                 });
 
+            modelBuilder.Entity("Jama.Domain.Entities.MoiJobDocument", b =>
+                {
+                    b.HasOne("Jama.Domain.Entities.MoiJob", "MoiJob")
+                        .WithMany("Documents")
+                        .HasForeignKey("MoiJobId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("MoiJob");
+                });
+
             modelBuilder.Entity("Jama.Domain.Entities.MoiJobEvent", b =>
                 {
                     b.HasOne("Jama.Domain.Entities.MoiJob", "MoiJob")
@@ -3942,6 +4008,8 @@ namespace Jama.Infrastructure.Data.Migrations
 
             modelBuilder.Entity("Jama.Domain.Entities.MoiJob", b =>
                 {
+                    b.Navigation("Documents");
+
                     b.Navigation("Events");
 
                     b.Navigation("Lines");

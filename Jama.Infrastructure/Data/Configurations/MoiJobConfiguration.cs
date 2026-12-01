@@ -91,3 +91,18 @@ public sealed class MoiJobPaymentConfiguration : IEntityTypeConfiguration<MoiJob
         builder.HasIndex(x => x.CashHandoverId);
     }
 }
+
+public sealed class MoiJobDocumentConfiguration : IEntityTypeConfiguration<MoiJobDocument>
+{
+    public void Configure(EntityTypeBuilder<MoiJobDocument> builder)
+    {
+        builder.ToTable("MoiJobDocuments");
+        builder.Property(x => x.Kind).HasMaxLength(20).IsRequired();
+        builder.Property(x => x.FileName).HasMaxLength(260).IsRequired();
+        builder.Property(x => x.StorageKey).HasMaxLength(400).IsRequired();
+        builder.Property(x => x.ContentType).HasMaxLength(120).IsRequired();
+        builder.Property(x => x.UploadedByName).HasMaxLength(300).IsRequired();
+        builder.HasOne(x => x.MoiJob).WithMany(x => x.Documents).HasForeignKey(x => x.MoiJobId).OnDelete(DeleteBehavior.Cascade);
+        builder.HasIndex(x => x.MoiJobId);
+    }
+}

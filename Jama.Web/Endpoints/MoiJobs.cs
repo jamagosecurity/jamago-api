@@ -44,6 +44,10 @@ public sealed class MoiJobs : EndpointGroupBase
             .MapGet(GetPaymentReceipt, "payments/{paymentId:guid}/receipt", permission: Permissions.MoiJobManage)
             .MapDelete(DeletePayment, "payments/{paymentId:guid}", permission: AuthorizationPolicies.SuperAdmin)
             .MapGet(GetCollections, "collections", permission: Permissions.MoiJobManage)
+            // Files for the technician (drawings, BOQs, storage calculations...): many at once, any names.
+            .MapPost(AddDocuments, "{id:guid}/documents", permission: Permissions.MoiJobManage, allowFileUpload: true)
+            .MapGet(GetDocument, "documents/{documentId:guid}", requireAuthorization: true)
+            .MapDelete(DeleteDocument, "documents/{documentId:guid}", permission: Permissions.MoiJobManage)
             // The MOI price list — services the technician ticks, with prices and pictures.
             .MapGet(GetServices, "services", requireAuthorization: true)
             .MapGet(GetServiceImage, "services/images/{imageId:guid}")
@@ -157,6 +161,45 @@ public sealed class MoiJobs : EndpointGroupBase
     public async Task<IResult> DeletePayment(ISender sender, Guid paymentId, CancellationToken cancellationToken)
     {
         var result = await sender.Send(new DeleteMoiJobPaymentCommand(paymentId), cancellationToken);
+        return result.Succeeded ? Results.Ok(result) : Results.BadRequest(result);
+    }
+
+    public async Task<IResult> AddDocuments(ISender sender, Guid id, HttpRequest request, CancellationToken cancellationToken)
+    {
+        if (!request.HasFormContentType) return Results.BadRequest(ApiResult<bool>.Failure("Choose the files to upload."));
+        var form = await request.ReadFormAsync(cancellationToken);
+        if (form.Files.Count == 0) return Results.BadRequest(ApiResult<bool>.Failure("Choose the files to upload."));
+        if (form.Files.Count > 20) return Results.BadRequest(ApiResult<bool>.Failure("Upload at most 20 files at a time."));
+
+        var kind = form["kind"].FirstOrDefault();
+        var saved = new List<MoiJobDocumentDto>();
+        var errors = new List<string>();
+        foreach (var file in form.Files)
+        {
+            await using var stream = file.OpenReadStream();
+            var result = await sender.Send(new AddMoiJobDocumentCommand
+            {
+                JobId = id, Kind = kind, FileName = file.FileName, ContentType = file.ContentType, Size = file.Length, Content = stream,
+            }, cancellationToken);
+            if (result.Succeeded) saved.Add(result.Data!);
+            else errors.Add($"{file.FileName}: {result.Errors.FirstOrDefault()}");
+        }
+        if (saved.Count == 0) return Results.BadRequest(ApiResult<IReadOnlyList<MoiJobDocumentDto>>.Failure(errors.ToArray()));
+        // Uploaded files are kept even when others fail; the failures come back in Errors.
+        return Results.Ok(new ApiResult<IReadOnlyList<MoiJobDocumentDto>>(true, saved, errors.ToArray()));
+    }
+
+    public async Task<IResult> GetDocument(ISender sender, Guid documentId, CancellationToken cancellationToken)
+    {
+        var result = await sender.Send(new GetMoiJobDocumentQuery(documentId), cancellationToken);
+        return result.Succeeded
+            ? Results.File(result.Data!.Content, result.Data.ContentType, result.Data.FileName)
+            : Results.NotFound(result);
+    }
+
+    public async Task<IResult> DeleteDocument(ISender sender, Guid documentId, CancellationToken cancellationToken)
+    {
+        var result = await sender.Send(new DeleteMoiJobDocumentCommand(documentId), cancellationToken);
         return result.Succeeded ? Results.Ok(result) : Results.BadRequest(result);
     }
 

@@ -43,6 +43,7 @@ public interface IApplicationDbContext
     DbSet<MoiJobLine> MoiJobLines { get; }
     DbSet<MoiJobEvent> MoiJobEvents { get; }
     DbSet<MoiJobPayment> MoiJobPayments { get; }
+    DbSet<MoiJobDocument> MoiJobDocuments { get; }
     DbSet<CashHandover> CashHandovers { get; }
     DbSet<TravelClaim> TravelClaims { get; }
     DbSet<TravelClaimLine> TravelClaimLines { get; }
