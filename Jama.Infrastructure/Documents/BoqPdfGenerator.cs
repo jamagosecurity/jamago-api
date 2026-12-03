@@ -1287,7 +1287,11 @@ public sealed class BoqPdfGenerator : IBoqPdfGenerator
         // description already says ("Civil works") are not a model.
         var wordyModel = !string.IsNullOrWhiteSpace(line.ModelNo) && !line.ModelNo.Any(char.IsDigit)
             && Mentions($"{line.Description} {line.Type} {line.ItemName}", line.ModelNo);
-        var longModel = TooLongFor(line.ModelNo, 20) || wordyModel;
+        // A short code with digits is a model number even when it has spaces
+        // ("MP RT 2K S"): the more-than-two-words test is for sentences only.
+        var shortCode = !string.IsNullOrWhiteSpace(line.ModelNo) && line.ModelNo.Any(char.IsDigit)
+            && line.ModelNo.Trim().Length <= 16;
+        var longModel = (TooLongFor(line.ModelNo, 20) && !shortCode) || wordyModel;
         var noModel = longModel || string.IsNullOrWhiteSpace(line.ModelNo);
         // A generic name ("Service") with a description: the description is what
         // the client reads, so it becomes the title.
