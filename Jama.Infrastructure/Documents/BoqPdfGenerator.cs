@@ -1257,12 +1257,16 @@ public sealed class BoqPdfGenerator : IBoqPdfGenerator
         // One running number through the whole quotation: 1, 2, 3 … (not 1.1, 1.2).
         Body(table.Cell(), shaded).AlignCenter().Text(number.ToString()).FontSize(7.5f).FontColor(Muted);
 
-        var brandCell = Body(table.Cell(), shaded).Height(BrandBoxHeight).AlignMiddle();
         if (BrandMark(line.Brand) is { } mark)
             // FitArea: a wide wordmark just gets smaller rather than overflowing.
-            brandCell.Height(12).AlignLeft().Image(mark).FitArea();
+            Body(table.Cell(), shaded).Height(BrandBoxHeight).AlignMiddle()
+                .Height(12).AlignLeft().Image(mark).FitArea();
         else
-            brandCell.AlignLeft().Text(Dash(line.Brand)).FontSize(7.5f).FontColor(InkSoft);
+            // A brand typed as text can be wider than the column ("Customized").
+            // ScaleToFit shrinks it to fit the box; without it the text overflowed
+            // the fixed height and the whole PDF failed to build.
+            Body(table.Cell(), shaded).Height(BrandBoxHeight).AlignMiddle()
+                .AlignLeft().ScaleToFit().Text(Dash(line.Brand)).FontSize(7.5f).FontColor(InkSoft);
 
         if (showImages)
         {
