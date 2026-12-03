@@ -1283,15 +1283,14 @@ public sealed class BoqPdfGenerator : IBoqPdfGenerator
         // and a model number. The sentence goes to Description; Type shows the
         // short name ("Service"); Model stays blank — it is not a model number.
         var longType = TooLongFor(line.Type, 11);
-        // A real model number has digits (DS-2CD2043G2). Plain words that the
-        // description already says ("Civil works") are not a model.
-        var wordyModel = !string.IsNullOrWhiteSpace(line.ModelNo) && !line.ModelNo.Any(char.IsDigit)
+        // A code ("DH-IPC-HFW4241T-ZAS-Qatar", "MP RT 2K S", "HPK-SPRLKT") always
+        // prints in the Model column, wrapping if it must; only sentences and
+        // plain words move to Description.
+        var code = LooksLikeModelCode(line.ModelNo);
+        // Plain words that the description already says ("Civil works") are not a model.
+        var wordyModel = !code && !string.IsNullOrWhiteSpace(line.ModelNo) && !line.ModelNo.Any(char.IsDigit)
             && Mentions($"{line.Description} {line.Type} {line.ItemName}", line.ModelNo);
-        // A short code with digits is a model number even when it has spaces
-        // ("MP RT 2K S"): the more-than-two-words test is for sentences only.
-        var shortCode = !string.IsNullOrWhiteSpace(line.ModelNo) && line.ModelNo.Any(char.IsDigit)
-            && line.ModelNo.Trim().Length <= 16;
-        var longModel = (TooLongFor(line.ModelNo, 20) && !shortCode) || wordyModel;
+        var longModel = (!code && TooLongFor(line.ModelNo, 20)) || wordyModel;
         var noModel = longModel || string.IsNullOrWhiteSpace(line.ModelNo);
         // A generic name ("Service") with a description: the description is what
         // the client reads, so it becomes the title.
@@ -1306,7 +1305,9 @@ public sealed class BoqPdfGenerator : IBoqPdfGenerator
 
         var modelCell = Body(table.Cell(), shaded).AlignCenter();
         if (!noModel)
-            modelCell.Text(Printable(line.ModelNo)!).AlignCenter().FontSize(7f).FontColor(InkSoft);
+            // Long codes a little smaller so they wrap onto fewer lines.
+            modelCell.Text(Printable(line.ModelNo!.Trim())!).AlignCenter()
+                .FontSize(line.ModelNo.Trim().Length > 18 ? 6.2f : 7f).FontColor(InkSoft);
 
         var title = service
             ? new[] { line.Description, longType ? line.Type : null, longModel ? line.ModelNo : null }
@@ -1367,6 +1368,19 @@ public sealed class BoqPdfGenerator : IBoqPdfGenerator
             else if (chars[i] == '\u3000') chars[i] = ' ';
         }
         return new string(chars);
+    }
+
+    /// <summary>A model code rather than a sentence: one token with digits, a
+    /// dash or a slash ("DHI-DSSPro8-Video-Base-License", "NT-RL"), or a short
+    /// value of a few words that has digits ("MP RT 2K S", "Dell PowerEdge R260").</summary>
+    internal static bool LooksLikeModelCode(string? value)
+    {
+        if (string.IsNullOrWhiteSpace(value)) return false;
+        var text = value.Trim();
+        var tokens = text.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries);
+        if (tokens.Length == 1)
+            return text.Length <= 40 && (text.Any(char.IsDigit) || text.IndexOfAny(['-', '/']) >= 0);
+        return text.Any(char.IsDigit) && text.Length <= 26 && tokens.Length <= 5;
     }
 
     /// <summary>True when the value has a word or a length the narrow column
