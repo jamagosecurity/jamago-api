@@ -65,7 +65,7 @@ public sealed class UpdateCameraCommandHandler(
 
         // Excludes this row, so saving a line without changing its brand, type or
         // model is not rejected as a duplicate of itself.
-        if (await CameraRules.ExistsAsync(context, brand, request.Type, modelNo, camera.Id, cancellationToken))
+        if (await CameraRules.ExistsAsync(context, camera.Catalogue, brand, request.Type, modelNo, camera.Id, cancellationToken))
             return ApiResult<CameraDto>.Failure(CameraRules.DuplicateMessage(brand, request.Type, modelNo));
 
         CameraWriter.Apply(camera, request, actor.Has(Permissions.CostView));

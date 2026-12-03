@@ -21,6 +21,9 @@ public sealed record CreateBoqCommand : IRequest<ApiResult<BoqDto>>, IBoqWrite
     public decimal SpecialDiscount { get; init; }
     public int? RevisionNumber { get; init; }
     public IReadOnlyList<BoqSectionInput> Sections { get; init; } = [];
+
+    /// <summary>MOI (default), Non-MOI or Villa. Fixes the numbering and which inventory the lines come from.</summary>
+    public BoqKind Kind { get; init; }
 }
 
 public sealed class CreateBoqCommandHandler(
@@ -38,7 +41,8 @@ public sealed class CreateBoqCommandHandler(
         var boq = new Boq
         {
             Id = Guid.CreateVersion7(),
-            BoqNumber = await BoqNumbers.NextAsync(context, cancellationToken),
+            Kind = request.Kind,
+            BoqNumber = await BoqNumbers.NextAsync(context, request.Kind, cancellationToken),
             // Taken from the token, never the request: who prepared a bill is not
             // something the caller gets to assert.
             PreparedById = actor.UserId,

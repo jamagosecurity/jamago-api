@@ -41,7 +41,8 @@ public sealed class DuplicateBoqCommandHandler(
         var copy = new Boq
         {
             Id = Guid.CreateVersion7(),
-            BoqNumber = await BoqNumbers.NextAsync(context, cancellationToken),
+            Kind = source.Kind,
+            BoqNumber = await BoqNumbers.NextAsync(context, source.Kind, cancellationToken),
             ProjectName = source.ProjectName,
             SiteLocation = source.SiteLocation,
             ClientName = source.ClientName,

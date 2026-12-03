@@ -215,6 +215,9 @@ namespace Jama.Infrastructure.Data.Migrations
                     b.Property<DateOnly>("IssueDate")
                         .HasColumnType("date");
 
+                    b.Property<int>("Kind")
+                        .HasColumnType("integer");
+
                     b.Property<string>("Notes")
                         .HasMaxLength(2000)
                         .HasColumnType("character varying(2000)");
@@ -285,6 +288,8 @@ namespace Jama.Infrastructure.Data.Migrations
                         .IsUnique();
 
                     b.HasIndex("PreparedById");
+
+                    b.HasIndex("Kind", "CreatedAt");
 
                     b.HasIndex("Status", "CreatedAt");
 
@@ -447,6 +452,9 @@ namespace Jama.Infrastructure.Data.Migrations
                         .HasMaxLength(120)
                         .HasColumnType("character varying(120)");
 
+                    b.Property<int>("Catalogue")
+                        .HasColumnType("integer");
+
                     b.Property<string>("Category")
                         .IsRequired()
                         .HasMaxLength(30)
@@ -543,7 +551,7 @@ namespace Jama.Infrastructure.Data.Migrations
 
                     b.HasKey("Id");
 
-                    b.HasIndex("Brand", "Type", "ModelNo")
+                    b.HasIndex("Catalogue", "Brand", "Type", "ModelNo")
                         .IsUnique();
 
                     b.ToTable("Cameras", (string)null);

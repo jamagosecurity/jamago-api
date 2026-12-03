@@ -1,3 +1,4 @@
+using Jama.Domain.Enums;
 using Jama.Application.Common.Interfaces;
 using Jama.Application.Common.Models;
 using MediatR;
@@ -23,7 +24,7 @@ public sealed record CameraSummaryDto(
     /// with no rate contribute nothing rather than blocking the total.</summary>
     decimal StockValue);
 
-public sealed record GetCameraSummaryQuery : IRequest<ApiResult<CameraSummaryDto>>;
+public sealed record GetCameraSummaryQuery(InventoryCatalogue Catalogue = InventoryCatalogue.Moi) : IRequest<ApiResult<CameraSummaryDto>>;
 
 public sealed class GetCameraSummaryQueryHandler(IApplicationDbContext context)
     : IRequestHandler<GetCameraSummaryQuery, ApiResult<CameraSummaryDto>>
@@ -32,7 +33,7 @@ public sealed class GetCameraSummaryQueryHandler(IApplicationDbContext context)
         GetCameraSummaryQuery request,
         CancellationToken cancellationToken)
     {
-        var cameras = context.Cameras.AsNoTracking();
+        var cameras = context.Cameras.AsNoTracking().Where(x => x.Catalogue == request.Catalogue);
 
         var totalLines = await cameras.CountAsync(cancellationToken);
 

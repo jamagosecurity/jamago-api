@@ -201,13 +201,19 @@ internal static class BoqWriter
             .Distinct()
             .ToList();
 
+        var stock = QuoteBooks.CatalogueFor(boq.Kind);
         var catalogue = await context.Cameras
             .AsNoTracking()
             .Where(x => wanted.Contains(x.Id))
+            // A quotation only takes items from its own inventory: MOI quotes from the MOI stock,
+            // Non-MOI & Villa quotes from the projects stock.
+            .Where(x => x.Catalogue == stock)
             .ToDictionaryAsync(x => x.Id, cancellationToken);
 
         if (wanted.Any(id => !catalogue.ContainsKey(id)))
-            return ("A line refers to a stock item that no longer exists. Remove it and try again.", []);
+            return (QuoteBooks.IsProjects(boq.Kind)
+                ? "A line refers to an item that is not in the Non-MOI & Villa inventory (or no longer exists). Remove it and try again."
+                : "A line refers to a stock item that no longer exists. Remove it and try again.", []);
 
         // Lines whose stock item has been deleted: CameraId went null with it, so
         // there is nothing to price them from except the row already stored. They

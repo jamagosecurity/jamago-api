@@ -33,6 +33,10 @@ public sealed record UpdateBoqCommand : IRequest<ApiResult<BoqDto>>, IBoqWrite
     /// that; see UpdateBoqCommandHandler, which is where amending is
     /// actually known, for the check.</summary>
     public string? AmendmentNote { get; init; }
+
+    /// <summary>Lets a projects quotation switch between Non-MOI and Villa. Ignored for MOI quotations,
+    /// and a projects quotation can never become MOI: its items come from a different inventory.</summary>
+    public BoqKind? Kind { get; init; }
 }
 
 public sealed class UpdateBoqCommandHandler(
@@ -65,6 +69,9 @@ public sealed class UpdateBoqCommandHandler(
         // a specific account instead of it being the root account alone, and
         // the amendment is recorded below either way.
         var amending = !BoqWorkflow.IsEditable(boq.Status);
+
+        if (request.Kind is { } newKind && QuoteBooks.IsProjects(boq.Kind) && QuoteBooks.IsProjects(newKind))
+            boq.Kind = newKind;
 
         if (amending && !actor.IsSuperAdmin && !actor.Has(Permissions.BoqAmend))
             return ApiResult<BoqDto>.Failure(

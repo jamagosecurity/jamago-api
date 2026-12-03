@@ -47,7 +47,8 @@ internal static class BoqMappings
             entity.CreatedAt,
             entity.UpdatedAt,
             entity.RevisionNumber,
-            entity.ContractText);
+            entity.ContractText)
+        { Kind = entity.Kind };
     }
 
     private static BoqSectionDto ToDto(BoqSection section, int number)

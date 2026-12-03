@@ -35,6 +35,9 @@ public sealed record CameraDto(
     DateTime CreatedAt,
     DateTime? UpdatedAt)
 {
+    /// <summary>Which inventory the item belongs to: MOI, or Non-MOI &amp; Villa projects.</summary>
+    public InventoryCatalogue Catalogue { get; init; }
+
     /// <summary>
     /// True when stock has fallen to the item's own threshold. Computed here so
     /// the list, any future dashboard and the row badge all agree on what "low"

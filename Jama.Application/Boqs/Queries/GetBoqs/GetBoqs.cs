@@ -21,6 +21,12 @@ public sealed record GetBoqsQuery : IRequest<ApiResult<PaginatedResult<BoqListIt
     public BoqStatus? Status { get; init; }
     /// <summary>True to list only the signed-in user's own BOQs.</summary>
     public bool? MineOnly { get; init; }
+
+    /// <summary>True lists the Non-MOI &amp; Villa book; false or omitted, the MOI book.</summary>
+    public bool? Projects { get; init; }
+
+    /// <summary>Narrows the projects book to Non-MOI or Villa only.</summary>
+    public BoqKind? Kind { get; init; }
 }
 
 public sealed class GetBoqsQueryHandler(IApplicationDbContext context, ICurrentUser actor)
@@ -33,7 +39,12 @@ public sealed class GetBoqsQueryHandler(IApplicationDbContext context, ICurrentU
         var page = Math.Max(1, request.PageNumber ?? 1);
         var size = Math.Clamp(request.PageSize ?? 20, 1, 100);
 
-        var query = context.Boqs.AsNoTracking();
+        var query = request.Projects == true
+            ? context.Boqs.AsNoTracking().Where(x => x.Kind != BoqKind.Moi)
+            : context.Boqs.AsNoTracking().Where(x => x.Kind == BoqKind.Moi);
+
+        if (request.Kind is { } kind)
+            query = query.Where(x => x.Kind == kind);
 
         if (!string.IsNullOrWhiteSpace(request.Search))
         {
@@ -89,7 +100,8 @@ public sealed class GetBoqsQueryHandler(IApplicationDbContext context, ICurrentU
                 x.Sections.Count,
                 x.Sections.Sum(s => s.Lines.Count),
                 x.PreparedByName,
-                x.CreatedAt))
+                x.CreatedAt)
+            { Kind = x.Kind })
             .ToListAsync(cancellationToken);
 
         var totalPages = size == 0 ? 0 : (int)Math.Ceiling(total / (double)size);

@@ -18,6 +18,9 @@ public class Boq : BaseEntity
     /// <summary>Human reference, e.g. "BOQ-2026-0007". Unique.</summary>
     public string BoqNumber { get; set; } = string.Empty;
 
+    /// <summary>Which panel: MOI (JMG-) or Non-MOI / Villa (JMP-). See <see cref="BoqKind"/>.</summary>
+    public BoqKind Kind { get; set; } = BoqKind.Moi;
+
     public string ProjectName { get; set; } = string.Empty;
     public string? SiteLocation { get; set; }
     public string? ClientName { get; set; }

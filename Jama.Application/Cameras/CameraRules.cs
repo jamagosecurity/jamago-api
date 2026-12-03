@@ -38,6 +38,7 @@ internal static class CameraRules
     /// </summary>
     internal static Task<bool> ExistsAsync(
         IApplicationDbContext context,
+        InventoryCatalogue catalogue,
         string brand,
         string? type,
         string modelNo,
@@ -52,7 +53,9 @@ internal static class CameraRules
 
         var query = context.Cameras
             .AsNoTracking()
-            .Where(x => x.Type.ToLower() == normalizedType
+            // Per inventory: the same product may be in both.
+            .Where(x => x.Catalogue == catalogue
+                && x.Type.ToLower() == normalizedType
                 && x.Brand.ToLower() == normalizedBrand
                 && x.ModelNo.ToLower() == normalizedModel);
 

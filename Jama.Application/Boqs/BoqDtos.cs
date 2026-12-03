@@ -86,7 +86,11 @@ public sealed record BoqDto(
     /// <summary>The signed contract's own wording, typed by staff over the
     /// pre-filled default. Null means the contract screen has never been
     /// saved for this quotation.</summary>
-    string? ContractText);
+    string? ContractText)
+{
+    /// <summary>MOI, Non-MOI or Villa — which panel the quotation belongs to.</summary>
+    public BoqKind Kind { get; init; }
+}
 
 /// <summary>Row shape for the list — sections and lines are not shown there.</summary>
 public sealed record BoqListItemDto(
@@ -112,7 +116,10 @@ public sealed record BoqListItemDto(
     int SectionCount,
     int LineCount,
     string? PreparedByName,
-    DateTime CreatedAt);
+    DateTime CreatedAt)
+{
+    public BoqKind Kind { get; init; }
+}
 
 /// <summary>
 /// One step in a quotation's approval history, as a reader sees it.

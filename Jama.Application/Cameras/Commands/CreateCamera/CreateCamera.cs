@@ -10,6 +10,8 @@ namespace Jama.Application.Cameras.Commands.CreateCamera;
 public sealed record CreateCameraCommand : IRequest<ApiResult<CameraDto>>, ICameraWrite
 {
     public string? ItemName { get; init; }
+    /// <summary>Which inventory the item goes into. Defaults to the MOI one.</summary>
+    public InventoryCatalogue Catalogue { get; init; }
     public string? Brand { get; init; }
     public string? Type { get; init; }
     public string? ModelNo { get; init; }
@@ -49,11 +51,12 @@ public sealed class CreateCameraCommandHandler(
         var brand = CameraRules.NormalizeBrand(request.Brand);
         var modelNo = CameraRules.NormalizeModelNo(request.ModelNo);
 
-        if (await CameraRules.ExistsAsync(context, brand, request.Type, modelNo, null, cancellationToken))
+        if (await CameraRules.ExistsAsync(context, request.Catalogue, brand, request.Type, modelNo, null, cancellationToken))
             return ApiResult<CameraDto>.Failure(CameraRules.DuplicateMessage(brand, request.Type, modelNo));
 
         var camera = new Camera
         {
+            Catalogue = request.Catalogue,
             Id = Guid.CreateVersion7(),
             CreatedAt = timeProvider.GetUtcNow().UtcDateTime,
         };

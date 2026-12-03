@@ -1,3 +1,4 @@
+using Jama.Domain.Enums;
 using Jama.Application.Common.Interfaces;
 using Jama.Application.Common.Models;
 using MediatR;
@@ -14,7 +15,7 @@ public sealed record CameraBrandCountDto(string Brand, int ItemCount);
 /// only truthful answer to "which brands can I filter by" is whichever ones
 /// someone has entered.
 /// </summary>
-public sealed record GetCameraBrandsQuery : IRequest<ApiResult<IReadOnlyList<CameraBrandCountDto>>>;
+public sealed record GetCameraBrandsQuery(InventoryCatalogue Catalogue = InventoryCatalogue.Moi) : IRequest<ApiResult<IReadOnlyList<CameraBrandCountDto>>>;
 
 public sealed class GetCameraBrandsQueryHandler(IApplicationDbContext context)
     : IRequestHandler<GetCameraBrandsQuery, ApiResult<IReadOnlyList<CameraBrandCountDto>>>
@@ -27,6 +28,7 @@ public sealed class GetCameraBrandsQueryHandler(IApplicationDbContext context)
         // translate a projection into a record constructor and throws at runtime.
         var grouped = await context.Cameras
             .AsNoTracking()
+            .Where(x => x.Catalogue == request.Catalogue)
             .GroupBy(x => x.Brand)
             .Select(g => new { Brand = g.Key, Count = g.Count() })
             .ToListAsync(cancellationToken);

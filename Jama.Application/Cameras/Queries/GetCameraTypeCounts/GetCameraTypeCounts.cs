@@ -17,7 +17,7 @@ public sealed record CameraTypeCountDto(string Type, int ItemCount, int UnitCoun
 /// returned too, with zeroes — the catalogue decides whether to show them, and
 /// a missing key would be indistinguishable from a failed request.
 /// </summary>
-public sealed record GetCameraTypeCountsQuery : IRequest<ApiResult<IReadOnlyList<CameraTypeCountDto>>>;
+public sealed record GetCameraTypeCountsQuery(InventoryCatalogue Catalogue = InventoryCatalogue.Moi) : IRequest<ApiResult<IReadOnlyList<CameraTypeCountDto>>>;
 
 public sealed class GetCameraTypeCountsQueryHandler(IApplicationDbContext context)
     : IRequestHandler<GetCameraTypeCountsQuery, ApiResult<IReadOnlyList<CameraTypeCountDto>>>
@@ -29,6 +29,7 @@ public sealed class GetCameraTypeCountsQueryHandler(IApplicationDbContext contex
         // One grouped round trip rather than a count per type.
         var grouped = await context.Cameras
             .AsNoTracking()
+            .Where(x => x.Catalogue == request.Catalogue)
             .GroupBy(x => x.Type)
             .Select(g => new { Type = g.Key, Items = g.Count(), Units = g.Sum(x => x.Quantity) })
             .ToListAsync(cancellationToken);

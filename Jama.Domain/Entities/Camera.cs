@@ -20,6 +20,9 @@ public class Camera : BaseEntity
     /// descriptive field.</summary>
     public string ItemName { get; set; } = string.Empty;
 
+    /// <summary>Which inventory: the MOI one, or the separate Non-MOI &amp; Villa one.</summary>
+    public InventoryCatalogue Catalogue { get; set; } = InventoryCatalogue.Moi;
+
     public string Brand { get; set; } = string.Empty;
     /// <summary>
     /// The form factor, as free text — "Dome", "Bullet PTZ", "Thermal ANPR".

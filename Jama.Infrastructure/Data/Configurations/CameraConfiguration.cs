@@ -52,7 +52,9 @@ public sealed class CameraConfiguration : IEntityTypeConfiguration<Camera>
         // produces a readable message. The index itself is case-sensitive, so it
         // catches exact collisions only — which is all the race can produce, since
         // both writers pass the same normalised values through the handler.
-        builder.HasIndex(x => new { x.Brand, x.Type, x.ModelNo }).IsUnique();
+        // Per inventory: the same product may be stocked in both the MOI and the
+        // Non-MOI & Villa inventory, at different prices.
+        builder.HasIndex(x => new { x.Catalogue, x.Brand, x.Type, x.ModelNo }).IsUnique();
 
         builder.HasMany(x => x.Images)
             .WithOne(x => x.Camera)

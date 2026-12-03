@@ -15,6 +15,9 @@ namespace Jama.Application.Cameras.Queries.GetCameras;
 /// </summary>
 public sealed record GetCamerasQuery : IRequest<ApiResult<PaginatedResult<CameraDto>>>
 {
+    /// <summary>Which inventory to list. Defaults to the MOI one.</summary>
+    public InventoryCatalogue? Catalogue { get; init; }
+
     public int? PageNumber { get; init; }
     public int? PageSize { get; init; }
 
@@ -42,7 +45,8 @@ public sealed class GetCamerasQueryHandler(IApplicationDbContext context, ICurre
         var page = Math.Max(1, request.PageNumber ?? 1);
         var size = Math.Clamp(request.PageSize ?? 20, 1, 100);
 
-        var query = context.Cameras.AsNoTracking();
+        var catalogue = request.Catalogue ?? InventoryCatalogue.Moi;
+        var query = context.Cameras.AsNoTracking().Where(x => x.Catalogue == catalogue);
 
         if (!string.IsNullOrWhiteSpace(request.Search))
         {

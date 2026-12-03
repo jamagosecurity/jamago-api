@@ -51,7 +51,8 @@ internal static class CameraMappings
                     "/api/cameras/images/" + image.Id))
                 .ToList(),
             entity.CreatedAt,
-            entity.UpdatedAt);
+            entity.UpdatedAt)
+        { Catalogue = entity.Catalogue };
 
     /// <summary>
     /// Blanks what the business paid, for a reader not entitled to it.
@@ -99,7 +100,8 @@ internal static class CameraMappings
                 .Select(ToDto)
                 .ToList(),
             entity.CreatedAt,
-            entity.UpdatedAt);
+            entity.UpdatedAt)
+        { Catalogue = entity.Catalogue };
 
     internal static CameraImageDto ToDto(CameraImage image) =>
         new(image.Id, image.FileName, image.ContentType, image.SizeBytes, image.SortOrder, ImageUrl(image.Id));

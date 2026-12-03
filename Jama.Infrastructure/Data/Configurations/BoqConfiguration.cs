@@ -40,6 +40,7 @@ public sealed class BoqConfiguration : IEntityTypeConfiguration<Boq>
         // the backstop for two writers allocating a number at the same moment.
         builder.HasIndex(x => x.BoqNumber).IsUnique();
         builder.HasIndex(x => x.PreparedById);
+        builder.HasIndex(x => new { x.Kind, x.CreatedAt });
         // The approval queue and the two admin lists are all "this status,
         // newest first", which is the whole of what this index is for.
         builder.HasIndex(x => new { x.Status, x.CreatedAt });

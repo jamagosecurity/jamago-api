@@ -1,3 +1,4 @@
+using Jama.Domain.Enums;
 using Jama.Application.Cameras.Commands.CreateCamera;
 using Jama.Application.Cameras.Commands.DeleteCamera;
 using Jama.Application.Cameras.Commands.DeleteCameraImage;
@@ -69,14 +70,15 @@ public sealed class Cameras : EndpointGroupBase
         CancellationToken cancellationToken) =>
         Results.Ok(await sender.Send(query, cancellationToken));
 
-    public async Task<IResult> GetSummary(ISender sender, CancellationToken cancellationToken) =>
-        Results.Ok(await sender.Send(new GetCameraSummaryQuery(), cancellationToken));
+    // ?catalogue=Projects selects the Non-MOI & Villa inventory; omitted, the MOI one.
+    public async Task<IResult> GetSummary(ISender sender, InventoryCatalogue? catalogue, CancellationToken cancellationToken) =>
+        Results.Ok(await sender.Send(new GetCameraSummaryQuery(catalogue ?? InventoryCatalogue.Moi), cancellationToken));
 
-    public async Task<IResult> GetTypeCounts(ISender sender, CancellationToken cancellationToken) =>
-        Results.Ok(await sender.Send(new GetCameraTypeCountsQuery(), cancellationToken));
+    public async Task<IResult> GetTypeCounts(ISender sender, InventoryCatalogue? catalogue, CancellationToken cancellationToken) =>
+        Results.Ok(await sender.Send(new GetCameraTypeCountsQuery(catalogue ?? InventoryCatalogue.Moi), cancellationToken));
 
-    public async Task<IResult> GetBrands(ISender sender, CancellationToken cancellationToken) =>
-        Results.Ok(await sender.Send(new GetCameraBrandsQuery(), cancellationToken));
+    public async Task<IResult> GetBrands(ISender sender, InventoryCatalogue? catalogue, CancellationToken cancellationToken) =>
+        Results.Ok(await sender.Send(new GetCameraBrandsQuery(catalogue ?? InventoryCatalogue.Moi), cancellationToken));
 
     public async Task<IResult> GetById(ISender sender, Guid id, CancellationToken cancellationToken)
     {
