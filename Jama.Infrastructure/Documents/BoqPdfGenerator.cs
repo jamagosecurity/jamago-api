@@ -115,6 +115,7 @@ public sealed class BoqPdfGenerator : IBoqPdfGenerator
             ("televes", ["televes", "televés"]),
             ("toshiba", ["toshiba"]),
             ("tp-link", ["tp-link", "tplink", "tp link"]),
+            ("ultima", ["ultima"]),
             ("wd", ["wd", "western digital"]),
             ("wi-tek", ["wi-tek", "witek", "wi tek"]),
             ("wisenet", ["wisenet", "hanwha", "hanwha vision"]),
