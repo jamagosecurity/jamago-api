@@ -84,6 +84,7 @@ public sealed class BoqPdfGenerator : IBoqPdfGenerator
 
             ("abb", ["abb"]),
             ("allied-telesis", ["allied telesis", "allied-telesis", "alliedtelesis", "allied telesyn"]),
+            ("alston", ["alston", "alston systems", "alston system"]),
             ("apsys", ["apsys", "apsys networks"]),
             ("aqara", ["aqara"]),
             ("aruba", ["aruba", "aruba networks", "hpe aruba"]),
@@ -118,6 +119,7 @@ public sealed class BoqPdfGenerator : IBoqPdfGenerator
             ("wi-tek", ["wi-tek", "witek", "wi tek"]),
             ("wisenet", ["wisenet", "hanwha", "hanwha vision"]),
             ("xgimi", ["xgimi", "gimi"]),
+            ("zyxel", ["zyxel", "zy xel", "zy-xel"]),
         };
 
         var marks = new Dictionary<string, byte[]>(StringComparer.OrdinalIgnoreCase);
