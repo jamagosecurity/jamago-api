@@ -70,6 +70,16 @@ public static class Permissions
     /// </summary>
     public const string BoqViewAll = "boq.viewAll";
 
+    /// <summary>Building and submitting quotations in the Non-MOI &amp; Villa panel (JMP- numbers) only. An account holding
+    /// just this never reaches the MOI quotations — see QuoteBookFilters. Approving stays with <see cref="BoqApprove"/>;
+    /// <see cref="BoqManage"/> already covers both panels.</summary>
+    public const string ProjectBoqManage = "projectboq.manage";
+
+    /// <summary>Adding, editing and removing items in the Non-MOI &amp; Villa inventory and setting their selling prices.
+    /// An account holding just this never changes the MOI stock — see QuoteBookFilters. <see cref="CameraManage"/>
+    /// already covers both inventories; supplier cost is still <see cref="CostView"/>.</summary>
+    public const string ProjectInventoryManage = "projectinventory.manage";
+
     /// <summary>Managing maintenance tickets — power, cabling, camera, NVR,
     /// and software service callouts. One grant covers the whole lifecycle
     /// (assign, resolve, cancel): unlike a quotation, there is no separate
@@ -131,6 +141,9 @@ public static class Permissions
         new(BoqApprove, "Approve or reject quotations", "Can open a quotation submitted for approval and approve it, or reject it with a reason. Does not include building or editing quotations."),
         new(BoqAmend, "Change an approved quotation", "Can edit a quotation after it has been approved — price, discount, or the items on it — same as the super administrator can. Every change still needs a reason, recorded on the quotation's history. Includes \"Build quotations & size storage\" automatically, since that's what opens the editor."),
         new(BoqViewAll, "View all quotations", "Oversight: can browse every quotation in the system, whoever built it and whatever its status — not just their own plus the ones already approved. Read-only: does not include building, approving, or amending."),
+        // The Non-MOI & Villa panel on its own, for staff who should not see the MOI side at all.
+        new(ProjectBoqManage, "Non-MOI & Villa quotations", "Can open the Non-MOI & Villa panel, build quotations there (JMP- numbers) and submit them for approval. Does not open the MOI quotations, and cannot approve a quotation."),
+        new(ProjectInventoryManage, "Non-MOI & Villa inventory", "Can add, edit and remove items in the Non-MOI & Villa inventory and set their selling prices. Does not open the MOI stock inventory. What an item COST is still a separate grant."),
         new(DrawingManage, "Build & submit drawings", "Can upload CAD drawings, attach the plotted PDF, and submit a drawing for approval. Cannot approve one — not even their own."),
         new(DrawingApprove, "Approve or reject drawings", "Can open a drawing submitted for approval and approve it, or reject it with a reason. Does not include uploading or editing drawings."),
         new(MaintenanceManage, "Manage maintenance tickets", "Can see every maintenance ticket, assign one to themself or another staff member, resolve it with notes, or cancel it. Also needed to log a ticket on a client's behalf — a client can always log their own."),

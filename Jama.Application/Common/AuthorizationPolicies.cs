@@ -30,6 +30,14 @@ public static class AuthorizationPolicies
     /// </summary>
     public const string BoqRead = "boq.read";
 
+    /// <summary>Building a quotation: boq.manage (both panels) OR projectboq.manage (the Non-MOI &amp; Villa panel only).
+    /// Which panel a projects-only account may touch is enforced per request by QuoteBookFilters.</summary>
+    public const string BoqBuild = "boq.build";
+
+    /// <summary>Changing stock items: camera.manage (both inventories) OR projectinventory.manage (the Non-MOI &amp;
+    /// Villa inventory only). Which inventory is enforced per request by QuoteBookFilters.</summary>
+    public const string InventoryEdit = "inventory.edit";
+
     /// <summary>Reading drawings, satisfied by EITHER drawing.manage or
     /// drawing.approve — an approver has to open the document to decide on it.
     /// Mirrors <see cref="BoqRead"/>.</summary>

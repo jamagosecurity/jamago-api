@@ -42,7 +42,24 @@ public static class PermissionPolicies
             .RequireAssertion(context =>
                 context.User.IsInRole(Roles.Admin)
                 || context.User.HasClaim(PermissionClaims.Type, Permissions.BoqManage)
-                || context.User.HasClaim(PermissionClaims.Type, Permissions.BoqApprove)));
+                || context.User.HasClaim(PermissionClaims.Type, Permissions.BoqApprove)
+                || context.User.HasClaim(PermissionClaims.Type, Permissions.ProjectBoqManage)));
+
+        // Building a quotation, in either panel or the Non-MOI & Villa one only (narrowed by QuoteBookFilters).
+        builder.AddPolicy(AuthorizationPolicies.BoqBuild, policy => policy
+            .RequireAuthenticatedUser()
+            .RequireAssertion(context =>
+                context.User.IsInRole(Roles.Admin)
+                || context.User.HasClaim(PermissionClaims.Type, Permissions.BoqManage)
+                || context.User.HasClaim(PermissionClaims.Type, Permissions.ProjectBoqManage)));
+
+        // Changing stock items, in either inventory or the Non-MOI & Villa one only (narrowed by QuoteBookFilters).
+        builder.AddPolicy(AuthorizationPolicies.InventoryEdit, policy => policy
+            .RequireAuthenticatedUser()
+            .RequireAssertion(context =>
+                context.User.IsInRole(Roles.Admin)
+                || context.User.HasClaim(PermissionClaims.Type, Permissions.CameraManage)
+                || context.User.HasClaim(PermissionClaims.Type, Permissions.ProjectInventoryManage)));
 
         // Every office account reads the contract register and opens created contracts.
         builder.AddPolicy(AuthorizationPolicies.ContractRead, policy => policy

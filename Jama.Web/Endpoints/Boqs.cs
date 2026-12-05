@@ -46,6 +46,8 @@ public sealed class Boqs : EndpointGroupBase
     public override void Map(WebApplication app)
     {
         app.MapGroup(this)
+            // Holders of the Non-MOI & Villa grant alone stay in that panel — see QuoteBookFilters.
+            .AddEndpointFilter(QuoteBookFilters.Quotations)
             .MapGet(GetAll, permission: AuthorizationPolicies.BoqRead)
             // Anyone who may see a quotation may be told about decisions on it.
             // WHICH decisions is the query's business, not the policy's: an
@@ -54,7 +56,7 @@ public sealed class Boqs : EndpointGroupBase
             // clear of "{id:guid}".
             .MapGet(GetNotifications, "notifications", permission: AuthorizationPolicies.BoqRead)
             .MapPost(SeenNotifications, "notifications/seen", permission: AuthorizationPolicies.BoqRead)
-            .MapGet(GetDefaultTerms, "default-terms", permission: Permissions.BoqManage)
+            .MapGet(GetDefaultTerms, "default-terms", permission: AuthorizationPolicies.BoqBuild)
             .MapGet(GetPdf, "{id:guid}/pdf", permission: AuthorizationPolicies.BoqRead)
             // The same download as PDF, Excel or Word: ?format=pdf (default), excel or word.
             .MapGet(GetPdf, "{id:guid}/file", permission: AuthorizationPolicies.BoqRead)
@@ -65,19 +67,19 @@ public sealed class Boqs : EndpointGroupBase
             // Preview: the wording on screen printed as a PDF, saving nothing.
             .MapPost(PreviewContract, "{id:guid}/contract/preview", permission: AuthorizationPolicies.BoqRead)
             .MapGet(GetDefaultContractText, "{id:guid}/default-contract-text", permission: AuthorizationPolicies.BoqRead)
-            .MapPut(UpdateContractText, "{id:guid}/contract-text", permission: Permissions.BoqManage)
+            .MapPut(UpdateContractText, "{id:guid}/contract-text", permission: AuthorizationPolicies.BoqBuild)
             // The document chain shown across the top of a quotation: quotation → proforma → contract.
             .MapGet(GetFlow, "{id:guid}/flow", permission: AuthorizationPolicies.BoqRead)
             .MapGet(GetById, "{id:guid}", permission: AuthorizationPolicies.BoqRead)
-            .MapPost(Create, permission: Permissions.BoqManage)
-            .MapPut(Update, "{id:guid}", permission: Permissions.BoqManage)
+            .MapPost(Create, permission: AuthorizationPolicies.BoqBuild)
+            .MapPut(Update, "{id:guid}", permission: AuthorizationPolicies.BoqBuild)
             // Submitting is the last step of building, so it goes with building.
-            .MapPost(Submit, "{id:guid}/submit", permission: Permissions.BoqManage)
-            .MapPost(Duplicate, "{id:guid}/duplicate", permission: Permissions.BoqManage)
+            .MapPost(Submit, "{id:guid}/submit", permission: AuthorizationPolicies.BoqBuild)
+            .MapPost(Duplicate, "{id:guid}/duplicate", permission: AuthorizationPolicies.BoqBuild)
             // Answering it does not.
             .MapPost(Approve, "{id:guid}/approve", permission: Permissions.BoqApprove)
             .MapPost(Reject, "{id:guid}/reject", permission: Permissions.BoqApprove)
-            .MapDelete(Delete, "{id:guid}", permission: Permissions.BoqManage);
+            .MapDelete(Delete, "{id:guid}", permission: AuthorizationPolicies.BoqBuild);
     }
 
     public async Task<IResult> GetAll(

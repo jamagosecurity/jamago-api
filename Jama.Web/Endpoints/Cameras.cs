@@ -41,6 +41,8 @@ public sealed class Cameras : EndpointGroupBase
         // The literal segments are safe alongside the {id:guid} routes because
         // neither "summary", "types" nor "images" can satisfy a guid constraint.
         app.MapGroup(this)
+            // Holders of the Non-MOI & Villa inventory grant alone only change that inventory — see QuoteBookFilters.
+            .AddEndpointFilter(QuoteBookFilters.Inventory)
             .MapGet(GetAll)
             .MapGet(GetSummary, "summary")
             .MapGet(GetTypeCounts, "types")
@@ -57,11 +59,11 @@ public sealed class Cameras : EndpointGroupBase
             // the one making it: they tick the box, or they do not.
             //
             // What stock COST is separate again — see camera.cost.
-            .MapPost(Create, permission: Permissions.CameraManage)
-            .MapPost(UploadImage, "{id:guid}/images", permission: Permissions.CameraManage, allowFileUpload: true)
-            .MapPut(Update, "{id:guid}", permission: Permissions.CameraManage)
-            .MapDelete(DeleteImage, "images/{imageId:guid}", permission: Permissions.CameraManage)
-            .MapDelete(Delete, "{id:guid}", permission: Permissions.CameraManage);
+            .MapPost(Create, permission: AuthorizationPolicies.InventoryEdit)
+            .MapPost(UploadImage, "{id:guid}/images", permission: AuthorizationPolicies.InventoryEdit, allowFileUpload: true)
+            .MapPut(Update, "{id:guid}", permission: AuthorizationPolicies.InventoryEdit)
+            .MapDelete(DeleteImage, "images/{imageId:guid}", permission: AuthorizationPolicies.InventoryEdit)
+            .MapDelete(Delete, "{id:guid}", permission: AuthorizationPolicies.InventoryEdit);
     }
 
     public async Task<IResult> GetAll(
