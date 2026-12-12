@@ -51,6 +51,13 @@ public enum ProductCategory
     Cable,
     AccessControl,
 
+    /// <summary>Villa and project systems beyond CCTV, one per section of the same
+    /// name. Stocked in the Non-MOI &amp; Villa inventory only.</summary>
+    Sound,
+    TvSatellite,
+    SmartHome,
+    Telephone,
+
     /// <summary>Labour rather than hardware — installation, commissioning, an
     /// annual maintenance contract. Quoted as a line like anything else, but
     /// never sized: the storage calculator reads only the camera categories, so

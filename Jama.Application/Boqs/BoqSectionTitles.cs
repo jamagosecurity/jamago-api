@@ -30,6 +30,13 @@ public static class BoqSectionTitles
     public const string PassiveComponents = "Passive Components & Cables";
     public const string AccessControl = "Access Control System";
 
+    /// <summary>Villa and project systems beyond CCTV — quoted in the Non-MOI &amp; Villa
+    /// panel only; an MOI quotation never shows them.</summary>
+    public const string SoundSystem = "Sound System";
+    public const string TvSatellite = "TV & Satellite";
+    public const string SmartHome = "Smart Home";
+    public const string TelephonePbx = "Telephone & PBX";
+
     /// <summary>Labour, printed last — a client reads the equipment first and the
     /// work to install it after, which is the order the trade quotes in.</summary>
     public const string Service = "Service";
@@ -49,6 +56,10 @@ public static class BoqSectionTitles
         Anpr,
         PassiveComponents,
         AccessControl,
+        SoundSystem,
+        TvSatellite,
+        SmartHome,
+        TelephonePbx,
         Service,
     ];
 
