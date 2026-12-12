@@ -52,11 +52,6 @@ public interface IApplicationDbContext
     DbSet<Reimbursement> Reimbursements { get; }
     DbSet<LunchRate> LunchRates { get; }
     DbSet<ProformaInvoice> ProformaInvoices { get; }
-    DbSet<ArchivedInvoice> ArchivedInvoices { get; }
-    DbSet<ArchivedInvoiceLine> ArchivedInvoiceLines { get; }
-    DbSet<ArchivedQuotation> ArchivedQuotations { get; }
-    DbSet<ArchivedQuotationLine> ArchivedQuotationLines { get; }
-    DbSet<ArchivedQuotationEvent> ArchivedQuotationEvents { get; }
     DbSet<MoiServiceItem> MoiServiceItems { get; }
     DbSet<MoiServiceImage> MoiServiceImages { get; }
     DbSet<MailMessage> MailMessages { get; }
