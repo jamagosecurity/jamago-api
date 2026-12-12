@@ -83,6 +83,15 @@ public static class PermissionPolicies
                 || context.User.HasClaim(PermissionClaims.Type, Permissions.NonMoiJobManage)
                 || context.User.HasClaim(PermissionClaims.Type, Permissions.NonMoiJobWork)));
 
+        // The EyeOnTask archive: read-only old invoices and quotations for the office people who deal with money and quotes.
+        builder.AddPolicy(AuthorizationPolicies.ArchiveRead, policy => policy
+            .RequireAuthenticatedUser()
+            .RequireAssertion(context =>
+                context.User.IsInRole(Roles.Admin)
+                || context.User.HasClaim(PermissionClaims.Type, Permissions.ProformaManage)
+                || context.User.HasClaim(PermissionClaims.Type, Permissions.AccountsManage)
+                || context.User.HasClaim(PermissionClaims.Type, Permissions.BoqViewAll)));
+
         return builder;
     }
 

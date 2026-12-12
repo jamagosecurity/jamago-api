@@ -53,4 +53,8 @@ public static class AuthorizationPolicies
     /// contracts. Creating and editing a contract still needs the quotation grants.
     /// </summary>
     public const string ContractRead = "contract.read";
+
+    /// <summary>The EyeOnTask archive (old invoices and quotations, read-only): administrators, the office
+    /// administrator (proforma.manage), the accountant (accounts.manage) and anyone who may view all quotations.</summary>
+    public const string ArchiveRead = "archive.read";
 }

@@ -55,6 +55,11 @@ public class ApplicationDbContext(DbContextOptions<ApplicationDbContext> options
     public DbSet<Reimbursement> Reimbursements => Set<Reimbursement>();
     public DbSet<LunchRate> LunchRates => Set<LunchRate>();
     public DbSet<ProformaInvoice> ProformaInvoices => Set<ProformaInvoice>();
+    public DbSet<ArchivedInvoice> ArchivedInvoices => Set<ArchivedInvoice>();
+    public DbSet<ArchivedInvoiceLine> ArchivedInvoiceLines => Set<ArchivedInvoiceLine>();
+    public DbSet<ArchivedQuotation> ArchivedQuotations => Set<ArchivedQuotation>();
+    public DbSet<ArchivedQuotationLine> ArchivedQuotationLines => Set<ArchivedQuotationLine>();
+    public DbSet<ArchivedQuotationEvent> ArchivedQuotationEvents => Set<ArchivedQuotationEvent>();
     public DbSet<MoiServiceItem> MoiServiceItems => Set<MoiServiceItem>();
     public DbSet<MoiServiceImage> MoiServiceImages => Set<MoiServiceImage>();
     public DbSet<MailMessage> MailMessages => Set<MailMessage>();
