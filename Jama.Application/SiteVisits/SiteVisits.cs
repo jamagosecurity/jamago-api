@@ -15,7 +15,7 @@ public sealed record SiteVisitNote(string Text, bool Done);
 
 public sealed record SiteVisitMediaDto(
     Guid Id, Guid? ItemId, string Kind, string? Role, string ContentType, long Size, int? DurationSeconds, string? Transcript,
-    DateTime CreatedAt, string CreatedByName);
+    string? TranscriptStatus, DateTime CreatedAt, string CreatedByName);
 
 public sealed record SiteVisitAreaDto(Guid Id, string Name, int SortOrder);
 
@@ -83,7 +83,7 @@ public static class SiteVisitRules
     }
 
     public static SiteVisitMediaDto ToDto(SiteVisitMedia m) =>
-        new(m.Id, m.ItemId, m.Kind, m.Role, m.ContentType, m.Size, m.DurationSeconds, m.Transcript, m.CreatedAt, m.CreatedByName);
+        new(m.Id, m.ItemId, m.Kind, m.Role, m.ContentType, m.Size, m.DurationSeconds, m.Transcript, m.TranscriptStatus, m.CreatedAt, m.CreatedByName);
 
     public static SiteVisitDto ToDto(SiteVisit v, ICurrentUser user)
     {
@@ -534,7 +534,8 @@ public sealed record UploadSiteVisitMediaCommand : IRequest<ApiResult<SiteVisitM
     public Stream? Content { get; init; }
 }
 
-public sealed class UploadSiteVisitMediaHandler(IApplicationDbContext db, ICurrentUser user, IFileStorage storage, TimeProvider clock)
+public sealed class UploadSiteVisitMediaHandler(IApplicationDbContext db, ICurrentUser user, IFileStorage storage, TimeProvider clock,
+    ISiteVisitTranscriber transcriber)
     : IRequestHandler<UploadSiteVisitMediaCommand, ApiResult<SiteVisitMediaDto>>
 {
     private const long MaxPhoto = 15 * 1024 * 1024;
@@ -591,10 +592,14 @@ public sealed class UploadSiteVisitMediaHandler(IApplicationDbContext db, ICurre
         // A new signature replaces the old one.
         var replaced = kind == "Signature" ? v.Media.Where(m => m.Kind == "Signature" && m.Role == role).ToList() : [];
         db.SiteVisitMedia.RemoveRange(replaced);
+        // Every voice note is written out as text on the server too; the recording is always kept.
+        var transcribe = kind == "Voice" && media.Transcript is null && transcriber.Enabled;
+        if (transcribe) media.TranscriptStatus = "Pending";
         db.SiteVisitMedia.Add(media);
         SiteVisitRules.Touch(v, user, clock);
         await db.SaveChangesAsync(ct);
         foreach (var old in replaced) await storage.DeleteAsync(old.StorageKey, ct);
+        if (transcribe) transcriber.Enqueue(media.Id);
         return ApiResult<SiteVisitMediaDto>.Success(SiteVisitRules.ToDto(media));
     }
 
@@ -626,9 +631,42 @@ public sealed class UpdateSiteVisitMediaHandler(IApplicationDbContext db, ICurre
         if (!SiteVisitRules.CanEdit(user, m.SiteVisit)) return ApiResult<SiteVisitMediaDto>.Failure("This report has been submitted.");
         if (m.Kind != "Voice") return ApiResult<SiteVisitMediaDto>.Failure("Only a voice note has text.");
         m.Transcript = SiteVisitRules.Clean(r.Transcript, 8000);
+        m.TranscriptStatus = null; // typed by hand: a server run still in progress must not overwrite it
         m.UpdatedAt = clock.GetUtcNow().UtcDateTime;
         SiteVisitRules.Touch(m.SiteVisit, user, clock);
         await db.SaveChangesAsync(ct);
+        return ApiResult<SiteVisitMediaDto>.Success(SiteVisitRules.ToDto(m));
+    }
+}
+
+/// <summary>
+/// Writes a voice note out as text on the server (Whisper, English or Arabic), keeping the recording.
+/// Runs in the background: the note shows "Pending" until the text arrives.
+/// </summary>
+public interface ISiteVisitTranscriber
+{
+    /// <summary>False when speech-to-text is not installed on this server.</summary>
+    bool Enabled { get; }
+    void Enqueue(Guid mediaId);
+}
+
+public sealed record TranscribeSiteVisitMediaCommand(Guid MediaId) : IRequest<ApiResult<SiteVisitMediaDto>>;
+
+public sealed class TranscribeSiteVisitMediaHandler(IApplicationDbContext db, ICurrentUser user, ISiteVisitTranscriber transcriber, TimeProvider clock)
+    : IRequestHandler<TranscribeSiteVisitMediaCommand, ApiResult<SiteVisitMediaDto>>
+{
+    public async Task<ApiResult<SiteVisitMediaDto>> Handle(TranscribeSiteVisitMediaCommand r, CancellationToken ct)
+    {
+        var m = await db.SiteVisitMedia.Include(x => x.SiteVisit).FirstOrDefaultAsync(x => x.Id == r.MediaId, ct);
+        if (m is null || !SiteVisitRules.CanSee(user, m.SiteVisit)) return ApiResult<SiteVisitMediaDto>.Failure("File not found.");
+        if (!SiteVisitRules.CanEdit(user, m.SiteVisit)) return ApiResult<SiteVisitMediaDto>.Failure("This report has been submitted.");
+        if (m.Kind != "Voice") return ApiResult<SiteVisitMediaDto>.Failure("Only a voice note can be written out.");
+        if (!transcriber.Enabled) return ApiResult<SiteVisitMediaDto>.Failure("Voice-to-text is not set up on this server yet.");
+        if (m.TranscriptStatus == "Pending") return ApiResult<SiteVisitMediaDto>.Success(SiteVisitRules.ToDto(m));
+        m.TranscriptStatus = "Pending";
+        m.UpdatedAt = clock.GetUtcNow().UtcDateTime;
+        await db.SaveChangesAsync(ct);
+        transcriber.Enqueue(m.Id);
         return ApiResult<SiteVisitMediaDto>.Success(SiteVisitRules.ToDto(m));
     }
 }

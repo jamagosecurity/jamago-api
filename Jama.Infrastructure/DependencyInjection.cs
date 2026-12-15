@@ -65,6 +65,11 @@ public static class DependencyInjection
         services.AddHostedService(sp => sp.GetRequiredService<Jama.Infrastructure.Background.BackgroundWorkQueue>());
         services.AddScoped<IJobBillPdfGenerator, Jama.Infrastructure.Documents.NonMoiJobBillPdfGenerator>();
         services.AddScoped<Jama.Application.SiteVisits.ISiteVisitPdfGenerator, Jama.Infrastructure.Documents.SiteVisitPdfGenerator>();
+        // Voice notes written out as text on this server (whisper.cpp); its own queue, so mail never waits behind it.
+        services.Configure<Jama.Infrastructure.Background.TranscriptionSettings>(config.GetSection(Jama.Infrastructure.Background.TranscriptionSettings.SectionName));
+        services.AddSingleton<Jama.Infrastructure.Background.SiteVisitTranscriber>();
+        services.AddSingleton<Jama.Application.SiteVisits.ISiteVisitTranscriber>(sp => sp.GetRequiredService<Jama.Infrastructure.Background.SiteVisitTranscriber>());
+        services.AddHostedService(sp => sp.GetRequiredService<Jama.Infrastructure.Background.SiteVisitTranscriber>());
         services.AddSingleton<IPdfTextReader, Jama.Infrastructure.Documents.PdfPigTextReader>();
 
         return services;

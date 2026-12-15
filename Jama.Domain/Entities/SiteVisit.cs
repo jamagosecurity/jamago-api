@@ -105,5 +105,8 @@ public class SiteVisitMedia : BaseEntity
     public int? DurationSeconds { get; set; }
     /// <summary>A voice note written out as text.</summary>
     public string? Transcript { get; set; }
+    /// <summary>The server writing a voice note out: "Pending" while it works, then "Done" or "Failed". Null when the
+    /// text was typed by hand or nobody asked.</summary>
+    public string? TranscriptStatus { get; set; }
     public string CreatedByName { get; set; } = string.Empty;
 }

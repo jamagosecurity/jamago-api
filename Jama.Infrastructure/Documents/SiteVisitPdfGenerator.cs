@@ -68,7 +68,14 @@ internal sealed class SiteVisitPdfGenerator(IFileStorage storage) : ISiteVisitPd
                 col.Item().EnsureSpace(90).Element(c => MaterialSection(c, model));
                 col.Item().EnsureSpace(90).Element(c => ManpowerSection(c, model));
                 col.Item().EnsureSpace(90).Element(c => NotesSection(c, model));
+                if (model.Visit.Items.Any(model.HasFieldNotes))
+                    col.Item().EnsureSpace(90).Element(c => FieldNotesSection(c, model));
                 col.Item().Element(c => SignOff(c, model));
+                if (model.Visit.Items.Any(i => model.Photos(i).Count > 0))
+                {
+                    col.Item().PageBreak();
+                    col.Item().Element(c => PhotoRecord(c, model));
+                }
             });
             page.Footer().PaddingHorizontal(32).PaddingBottom(16).Column(f =>
             {
@@ -103,14 +110,49 @@ internal sealed class SiteVisitPdfGenerator(IFileStorage storage) : ISiteVisitPd
             Visit.Media.Where(m => m.ItemId == item.Id && m.Kind == "Photo").OrderBy(m => m.CreatedAt)
                 .Select(m => Images.GetValueOrDefault(m.Id)).FirstOrDefault(i => i is not null);
         public int PhotoCount(SiteVisitItem item) => Visit.Media.Count(m => m.ItemId == item.Id && m.Kind == "Photo");
-        public string? Notes(SiteVisitItem item)
+        public List<(SiteVisitMedia Media, Image Image)> Photos(SiteVisitItem item) =>
+            Visit.Media.Where(m => m.ItemId == item.Id && m.Kind == "Photo").OrderBy(m => m.CreatedAt)
+                .Where(m => Images.ContainsKey(m.Id)).Select(m => (m, Images[m.Id])).ToList();
+        public List<SiteVisitMedia> Voices(SiteVisitItem item) =>
+            Visit.Media.Where(m => m.ItemId == item.Id && m.Kind == "Voice").OrderBy(m => m.CreatedAt).ToList();
+
+        public List<SiteVisitArea> Areas { get; } = v.Areas.OrderBy(a => a.SortOrder).ThenBy(a => a.CreatedAt).ToList();
+
+        /// <summary>CAM 01, 02… numbered floor by floor; every other row gets its section's short tag.</summary>
+        public Dictionary<Guid, string> Refs { get; } = BuildRefs(v);
+
+        private static Dictionary<Guid, string> BuildRefs(SiteVisit v)
         {
-            var parts = new List<string>();
-            if (!string.IsNullOrWhiteSpace(item.Notes)) parts.Add(item.Notes.Trim());
-            foreach (var voice in Visit.Media.Where(m => m.ItemId == item.Id && m.Kind == "Voice" && !string.IsNullOrWhiteSpace(m.Transcript)))
-                if (!parts.Contains(voice.Transcript!.Trim())) parts.Add("Voice: " + voice.Transcript!.Trim());
-            return parts.Count == 0 ? null : string.Join("  ·  ", parts);
+            var refs = new Dictionary<Guid, string>();
+            var n = 0;
+            foreach (var a in v.Areas.OrderBy(a => a.SortOrder).ThenBy(a => a.CreatedAt))
+                foreach (var c in v.Items.Where(i => i.Section == "Camera" && i.AreaId == a.Id).OrderBy(i => i.SortOrder).ThenBy(i => i.CreatedAt))
+                    refs[c.Id] = $"CAM {++n:00}";
+            foreach (var (section, tag) in new[] { ("Equipment", "ITEM"), ("Stock", "STOCK"), ("Material", "MAT"), ("Manpower", "MAN") })
+            {
+                var k = 0;
+                foreach (var i in v.Items.Where(i => i.Section == section).OrderBy(i => i.SortOrder).ThenBy(i => i.CreatedAt))
+                    refs[i.Id] = $"{tag} {++k}";
+            }
+            return refs;
         }
+
+        public string Where(SiteVisitItem item)
+        {
+            var floor = Areas.FirstOrDefault(a => a.Id == item.AreaId)?.Name;
+            return string.Join(" · ", new[] { floor, item.Name }.Where(x => !string.IsNullOrWhiteSpace(x)));
+        }
+
+        /// <summary>The typed note, cut short for a card; the whole note and every voice note are in "Field notes".</summary>
+        public string? ShortNote(SiteVisitItem item)
+        {
+            var note = item.Notes?.Trim();
+            if (string.IsNullOrEmpty(note)) return Voices(item).Count > 0 ? "Voice note — see Field notes" : null;
+            return note.Length <= 120 ? note : note[..117].TrimEnd() + "…";
+        }
+
+        public bool HasFieldNotes(SiteVisitItem item) =>
+            !string.IsNullOrWhiteSpace(item.Notes) || Voices(item).Count > 0;
         public Image? Signature(string role) =>
             Visit.Media.Where(m => m.Kind == "Signature" && m.Role == role).OrderByDescending(m => m.CreatedAt)
                 .Select(m => Images.GetValueOrDefault(m.Id)).FirstOrDefault(i => i is not null);
@@ -294,13 +336,8 @@ internal sealed class SiteVisitPdfGenerator(IFileStorage storage) : ISiteVisitPd
     private static void CameraSection(IContainer c, Model m) => c.Column(col =>
     {
         var cameras = m.Items("Camera");
-        var areas = m.Visit.Areas.OrderBy(a => a.SortOrder).ThenBy(a => a.CreatedAt).ToList();
+        var areas = m.Areas;
         col.Item().Element(x => SectionTitle(x, 2, "Installed Existing Cameras", "Photo of each camera"));
-
-        var number = 0;
-        var numbers = new Dictionary<Guid, int>();
-        foreach (var area in areas)
-            foreach (var cam in cameras.Where(x => x.AreaId == area.Id)) numbers[cam.Id] = ++number;
 
         if (cameras.Count == 0)
             col.Item().PaddingTop(10).Border(0.8f).BorderColor(Line).CornerRadius(6).Padding(14).AlignCenter()
@@ -319,7 +356,7 @@ internal sealed class SiteVisitPdfGenerator(IFileStorage storage) : ISiteVisitPd
                     $"{onFloor.Count(x => x.Condition == "Faulty")} faulty").FontSize(7.5f).FontColor(Label);
             });
             floor.Item().PaddingTop(6).Element(x => Grid(x, onFloor, 4, (cell, cam) => Card(cell,
-                photo => PhotoBox(photo, m.FirstPhoto(cam), $"CAM {numbers[cam.Id]:00}", Blue, Math.Max(0, m.PhotoCount(cam) - 1), 92),
+                photo => PhotoBox(photo, m.FirstPhoto(cam), m.Refs[cam.Id], Blue, Math.Max(0, m.PhotoCount(cam) - 1), 92),
                 body =>
                 {
                     body.Item().Element(x => Field(x, "Location", cam.Name));
@@ -334,8 +371,8 @@ internal sealed class SiteVisitPdfGenerator(IFileStorage storage) : ISiteVisitPd
                     body.Item().Element(x => Conditions(x, cam.Condition));
                     if (!string.IsNullOrWhiteSpace(cam.BrandModel))
                         body.Item().Text($"Model: {cam.BrandModel}").FontSize(7).FontColor(Ink);
-                    if (m.Notes(cam) is { } notes)
-                        body.Item().Background("FFF7EA").Padding(3).Text(notes).FontSize(6.8f).Italic().FontColor("6B4A12");
+                    if (m.ShortNote(cam) is { } notes)
+                        body.Item().Element(x => NoteBox(x, notes));
                 })));
             });
         }
@@ -350,7 +387,27 @@ internal sealed class SiteVisitPdfGenerator(IFileStorage storage) : ISiteVisitPd
             r.RelativeItem().Element(x => Field(x, "Working", working.ToString(CultureInfo.InvariantCulture)));
             r.RelativeItem().Element(x => Field(x, "Faulty", faulty.ToString(CultureInfo.InvariantCulture)));
         });
+
+        // The same count floor by floor, as a site engineer would tally it on the form.
+        if (areas.Count > 1 && total > 0)
+        {
+            var rows = areas.Select(a =>
+            {
+                var on = cameras.Where(x => x.AreaId == a.Id).ToList();
+                return new string?[] { null, a.Name, on.Count.ToString(CultureInfo.InvariantCulture),
+                    on.Count(x => x.Kind == "Dome").ToString(CultureInfo.InvariantCulture), on.Count(x => x.Kind == "Bullet").ToString(CultureInfo.InvariantCulture),
+                    on.Count(x => x.Kind == "PTZ").ToString(CultureInfo.InvariantCulture), on.Count(x => x.Condition == "Good").ToString(CultureInfo.InvariantCulture),
+                    on.Count(x => x.Condition == "Fair").ToString(CultureInfo.InvariantCulture), on.Count(x => x.Condition == "Faulty").ToString(CultureInfo.InvariantCulture) };
+            }).ToList();
+            col.Item().PaddingTop(10).ShowEntire().Element(x => Table(x,
+                ["#", "FLOOR / AREA", "TOTAL", "DOME", "BULLET", "PTZ", "GOOD", "FAIR", "FAULTY"],
+                [-30, 2.2f, 1, 1, 1.1f, 1, 1, 1, 1.1f], rows, 0));
+        }
     });
+
+    private static void NoteBox(IContainer c, string text) =>
+        c.Background("FFF7EA").BorderLeft(2).BorderColor(Orange).PaddingVertical(3).PaddingHorizontal(5)
+            .Text(text).FontSize(7).FontColor("5A4220");
 
     private static void EquipmentSection(IContainer c, Model m) => c.Column(col =>
     {
@@ -365,8 +422,8 @@ internal sealed class SiteVisitPdfGenerator(IFileStorage storage) : ISiteVisitPd
                     body.Item().Element(x => Field(x, item.Kind ?? "Details", item.Spec));
                     body.Item().Text("Condition").FontSize(7.5f).SemiBold().FontColor(Label);
                     body.Item().Element(x => Conditions(x, item.Condition));
-                    if (m.Notes(item) is { } notes)
-                        body.Item().Background("FFF7EA").Padding(3).Text(notes).FontSize(6.8f).Italic().FontColor("6B4A12");
+                    if (m.ShortNote(item) is { } notes)
+                        body.Item().Element(x => NoteBox(x, notes));
                 })));
         col.Item().PaddingTop(10).Element(x => Table(x,
             ["#", "ITEM", "BRAND / MODEL", "QTY", "CONDITION", "REMARKS"], [-30, 1.2f, 2f, -50, 1.1f, 1.6f],
@@ -434,10 +491,90 @@ internal sealed class SiteVisitPdfGenerator(IFileStorage storage) : ISiteVisitPd
         });
     });
 
+    /// <summary>Every note and voice note in full, against the camera or row it belongs to.</summary>
+    private static void FieldNotesSection(IContainer c, Model m) => c.Column(col =>
+    {
+        col.Item().Element(x => SectionTitle(x, 8, "Field Notes & Voice Notes", "Voice notes written from the recordings"));
+        var order = new[] { "Camera", "Equipment", "Stock", "Material", "Manpower" };
+        var items = m.Visit.Items.Where(m.HasFieldNotes)
+            .OrderBy(i => Array.IndexOf(order, i.Section))
+            .ThenBy(i => i.Section == "Camera" ? m.Areas.FindIndex(a => a.Id == i.AreaId) : 0)
+            .ThenBy(i => i.SortOrder).ToList();
+        col.Item().PaddingTop(10).Border(0.8f).BorderColor(Line).CornerRadius(6).Table(t =>
+        {
+            t.ColumnsDefinition(cols => { cols.ConstantColumn(58); cols.RelativeColumn(1.3f); cols.RelativeColumn(3.4f); });
+            t.Header(h =>
+            {
+                foreach (var head in new[] { "REF", "WHERE", "WHAT WAS NOTED" })
+                    h.Cell().Background(Blue).PaddingVertical(7).PaddingHorizontal(8).Text(head).FontSize(7.5f).Bold().FontColor(Colors.White).LetterSpacing(0.06f);
+            });
+            var r = 0;
+            foreach (var item in items)
+            {
+                var bg = r++ % 2 == 0 ? BlueSoft : "FFFFFF";
+                t.Cell().Background(bg).BorderTop(0.6f).BorderColor("DCE4F2").Padding(7).Text(m.Refs.GetValueOrDefault(item.Id, "")).FontSize(7.5f).Bold().FontColor(Navy);
+                t.Cell().Background(bg).BorderTop(0.6f).BorderColor("DCE4F2").Padding(7).Text(m.Where(item)).FontSize(8).FontColor(Ink).SemiBold();
+                t.Cell().Background(bg).BorderTop(0.6f).BorderColor("DCE4F2").Padding(7).Column(x =>
+                {
+                    x.Spacing(4);
+                    if (!string.IsNullOrWhiteSpace(item.Notes)) x.Item().Text(item.Notes.Trim()).FontSize(8).FontColor(Ink);
+                    foreach (var voice in m.Voices(item))
+                        x.Item().Row(vr =>
+                        {
+                            var length = voice.DurationSeconds is int s ? $"{s / 60}:{s % 60:00}" : "";
+                            vr.ConstantItem(50).PaddingTop(1).AlignTop().AlignLeft().Background(Orange).CornerRadius(3).PaddingHorizontal(4).PaddingVertical(1)
+                                .Text($"VOICE {length}".Trim()).FontSize(6).Bold().FontColor(Colors.White);
+                            var said = string.IsNullOrWhiteSpace(voice.Transcript) ? "(recording kept — no text written)" : voice.Transcript.Trim();
+                            var line = vr.RelativeItem().PaddingLeft(4).Text(said).FontSize(8).FontColor(Ink);
+                            if (said.Any(ch => ch is >= '\u0600' and <= '\u06FF')) line.AlignRight(); // Arabic reads from the right
+                        });
+                });
+            }
+        });
+    });
+
+    /// <summary>The photo log: every photo large, two to a row, captioned with where it was taken.</summary>
+    private static void PhotoRecord(IContainer c, Model m) => c.Column(col =>
+    {
+        col.Item().Element(x => SectionTitle(x, 9, "Photo Record", "Every photo taken on this visit"));
+        var order = new[] { "Camera", "Equipment", "Stock", "Material", "Manpower" };
+        var shots = m.Visit.Items
+            .OrderBy(i => Array.IndexOf(order, i.Section))
+            .ThenBy(i => i.Section == "Camera" ? m.Areas.FindIndex(a => a.Id == i.AreaId) : 0)
+            .ThenBy(i => i.SortOrder)
+            .SelectMany(i =>
+            {
+                var photos = m.Photos(i);
+                return photos.Select((p, k) => (Item: i, p.Media, p.Image, No: k + 1, Of: photos.Count));
+            }).ToList();
+        col.Item().PaddingTop(10).Column(g =>
+        {
+            g.Spacing(10);
+            foreach (var pair in shots.Chunk(2))
+                g.Item().ShowEntire().Row(row =>
+                {
+                    row.Spacing(10);
+                    foreach (var s in pair)
+                        row.RelativeItem().Border(0.8f).BorderColor(Line).CornerRadius(6).Column(card =>
+                        {
+                            card.Item().Height(200).Background(BlueSoft).AlignCenter().AlignMiddle().Image(s.Image).FitArea();
+                            card.Item().BorderTop(0.8f).BorderColor(Line).PaddingHorizontal(8).PaddingVertical(6).Row(cap =>
+                            {
+                                cap.AutoItem().Background(s.Item.Section == "Camera" ? Blue : Orange).CornerRadius(3).PaddingHorizontal(5).PaddingVertical(1)
+                                    .Text(m.Refs.GetValueOrDefault(s.Item.Id, "")).FontSize(7).Bold().FontColor(Colors.White);
+                                cap.RelativeItem().PaddingLeft(6).Text(m.Where(s.Item)).FontSize(8).SemiBold().FontColor(Ink);
+                                cap.AutoItem().Text($"{s.No}/{s.Of} · {s.Media.CreatedAt.AddHours(3):dd MMM, HH:mm}").FontSize(7).FontColor(Label);
+                            });
+                        });
+                    if (pair.Length == 1) row.RelativeItem();
+                });
+        });
+    });
+
     private static void SignOff(IContainer c, Model m) => c.ShowEntire().Row(row =>
     {
         row.Spacing(18);
-        void Box(RowDescriptor r, string title, string? name, Image? signature) =>
+        void Box(RowDescriptor r, string title, string? name, Image? signature, DateTime? signedAt) =>
             r.RelativeItem().Border(0.8f).BorderColor(Line).CornerRadius(6).Padding(14).Column(b =>
             {
                 b.Item().Text(title).FontSize(8).ExtraBold().FontColor(Navy).LetterSpacing(0.14f);
@@ -446,9 +583,16 @@ internal sealed class SiteVisitPdfGenerator(IFileStorage storage) : ISiteVisitPd
                     if (signature is not null) x.Image(signature).FitArea();
                 });
                 b.Item().LineHorizontal(1).LineColor(Ink);
-                b.Item().PaddingTop(8).Element(x => Field(x, "Name", name));
+                b.Item().PaddingTop(8).Row(f =>
+                {
+                    f.Spacing(14);
+                    f.RelativeItem(2).Element(x => Field(x, "Name", name));
+                    f.RelativeItem(1).Element(x => Field(x, "Date", signedAt?.AddHours(3).ToString("dd MMM yyyy", CultureInfo.InvariantCulture)));
+                });
             });
-        Box(row, "ENGINEER / TECHNICIAN", m.Visit.EngineerName, m.Signature("Engineer"));
-        Box(row, "CUSTOMER REPRESENTATIVE", m.Visit.CustomerRepName, m.Signature("Customer"));
+        DateTime? Signed(string role) =>
+            m.Visit.Media.Where(x => x.Kind == "Signature" && x.Role == role).OrderByDescending(x => x.CreatedAt).Select(x => (DateTime?)x.CreatedAt).FirstOrDefault();
+        Box(row, "ENGINEER / TECHNICIAN", m.Visit.EngineerName, m.Signature("Engineer"), Signed("Engineer"));
+        Box(row, "CUSTOMER REPRESENTATIVE", m.Visit.CustomerRepName, m.Signature("Customer"), Signed("Customer"));
     });
 }

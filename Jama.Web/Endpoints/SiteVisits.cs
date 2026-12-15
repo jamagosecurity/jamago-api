@@ -36,6 +36,7 @@ public sealed class SiteVisits : EndpointGroupBase
             .MapPost(Upload, "{id:guid}/media", permission: access, allowFileUpload: true)
             .MapGet(OpenMedia, "media/{mediaId:guid}", permission: access)
             .MapPut(UpdateMedia, "media/{mediaId:guid}", permission: access)
+            .MapPost(Transcribe, "media/{mediaId:guid}/transcribe", permission: access)
             .MapDelete(DeleteMedia, "media/{mediaId:guid}", permission: access)
             .MapGet(Pdf, "{id:guid}/pdf", permission: Permissions.SiteVisitManage);
     }
@@ -111,6 +112,9 @@ public sealed class SiteVisits : EndpointGroupBase
 
     public async Task<IResult> UpdateMedia(ISender s, Guid mediaId, SiteVisitTranscriptBody b, CancellationToken ct) =>
         Reply(await s.Send(new UpdateSiteVisitMediaCommand(mediaId, b.Transcript), ct));
+
+    public async Task<IResult> Transcribe(ISender s, Guid mediaId, CancellationToken ct) =>
+        Reply(await s.Send(new TranscribeSiteVisitMediaCommand(mediaId), ct));
 
     public async Task<IResult> DeleteMedia(ISender s, Guid mediaId, CancellationToken ct) =>
         Reply(await s.Send(new DeleteSiteVisitMediaCommand(mediaId), ct));

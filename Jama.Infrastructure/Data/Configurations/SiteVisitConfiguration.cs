@@ -74,6 +74,7 @@ public sealed class SiteVisitMediaConfiguration : IEntityTypeConfiguration<SiteV
         builder.Property(x => x.StorageKey).HasMaxLength(400).IsRequired();
         builder.Property(x => x.ContentType).HasMaxLength(120).IsRequired();
         builder.Property(x => x.Transcript).HasMaxLength(8000);
+        builder.Property(x => x.TranscriptStatus).HasMaxLength(20);
         builder.Property(x => x.CreatedByName).HasMaxLength(300).IsRequired();
         builder.HasOne(x => x.SiteVisit).WithMany(x => x.Media).HasForeignKey(x => x.SiteVisitId).OnDelete(DeleteBehavior.Cascade);
         // A photo or voice note goes with its camera/item. The handlers delete the stored files themselves.
