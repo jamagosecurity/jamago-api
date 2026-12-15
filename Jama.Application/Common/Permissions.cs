@@ -115,6 +115,13 @@ public static class Permissions
     /// forwarding stay with administrators, because mail goes out in a mailbox owner's name.</summary>
     public const string MailRead = "mail.read";
 
+    /// <summary>Doing site visits: filling in the Site Visit Report on the phone — every camera floor by floor with its
+    /// photo, voice note and notes. Sees only the reports this person made. Technicians hold it by default.</summary>
+    public const string SiteVisitWork = "sitevisit.work";
+
+    /// <summary>The office side of site visits: every report from every technician, and the filled-in PDF.</summary>
+    public const string SiteVisitManage = "sitevisit.manage";
+
     /// <summary>Every permission that may be granted, with display copy for the admin UI.</summary>
     public static readonly IReadOnlyList<PermissionDefinition> All =
     [
@@ -154,6 +161,8 @@ public static class Permissions
         new(AccountsManage, "Accountant: receive cash handovers", "For the accountant. At the end of the day, sees the cash each person collected on MOI and on Non-MOI jobs, counts it and records that it was handed over — noting any amount missing or extra. Also sees the online transfers to check against the bank. Cannot issue jobs, change bills or record payments."),
         new(ProformaManage, "Administrator: all quotations & proforma invoices", "For the office administrator. Opens an Administrator section listing every quotation of every staff member, in any status, and downloads the short proforma invoice for any of them — item, brand, model, unit, quantity, price and totals, without descriptions or pictures. Can add the client's P.O. number and date. Cannot build, approve or change quotations."),
         new(MailRead, "Read company mail", "Can open the Company mail screen and read every company mailbox, incoming and outgoing. Read-only: cannot send, reply or forward — that stays with administrators."),
+        new(SiteVisitWork, "Do site visits", "Can fill in the Site Visit Report on the phone at a customer's site: the customer and location, every camera floor by floor with photos, voice notes and notes, the installed equipment, materials on site and what the DIA needs. Sees only their own reports, and never the PDF."),
+        new(SiteVisitManage, "Site visit reports (office)", "Can see every site visit report from every technician, open the photos and voice notes, download the filled-in Site Visit Report PDF, send a report back to the technician and delete one."),
     ];
 
     private static readonly HashSet<string> Known = All.Select(p => p.Key).ToHashSet();
@@ -213,7 +222,7 @@ public static class Permissions
     /// worse failure than granting the baseline.
     /// </summary>
     private static IReadOnlyList<string> BaselineForRole(string role) =>
-        role == Roles.Technician ? [DiaView, DiaInspect, InvoiceView, NonMoiJobWork, MoiJobWork] : [];
+        role == Roles.Technician ? [DiaView, DiaInspect, InvoiceView, NonMoiJobWork, MoiJobWork, SiteVisitWork] : [];
 
     /// <summary>
     /// The effective permission set for an account: the single place that answers
@@ -253,7 +262,7 @@ public static class Permissions
     public static IReadOnlyList<string> DefaultsForDepartment(string? department) =>
         department switch
         {
-            "Technician" => [DiaView, DiaInspect, InvoiceView, NonMoiJobWork, MoiJobWork],
+            "Technician" => [DiaView, DiaInspect, InvoiceView, NonMoiJobWork, MoiJobWork, SiteVisitWork],
             "MOI DIA Upload" => [DiaView, DiaUpload],
             "MOI DIA Inspection" => [DiaView, DiaInspect],
             "Panels" => [PanelsManage],

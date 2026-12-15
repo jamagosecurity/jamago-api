@@ -47,6 +47,10 @@ public class ApplicationDbContext(DbContextOptions<ApplicationDbContext> options
     public DbSet<MoiJobEvent> MoiJobEvents => Set<MoiJobEvent>();
     public DbSet<MoiJobPayment> MoiJobPayments => Set<MoiJobPayment>();
     public DbSet<MoiJobDocument> MoiJobDocuments => Set<MoiJobDocument>();
+    public DbSet<SiteVisit> SiteVisits => Set<SiteVisit>();
+    public DbSet<SiteVisitArea> SiteVisitAreas => Set<SiteVisitArea>();
+    public DbSet<SiteVisitItem> SiteVisitItems => Set<SiteVisitItem>();
+    public DbSet<SiteVisitMedia> SiteVisitMedia => Set<SiteVisitMedia>();
     public DbSet<CashHandover> CashHandovers => Set<CashHandover>();
     public DbSet<TravelClaim> TravelClaims => Set<TravelClaim>();
     public DbSet<TravelClaimLine> TravelClaimLines => Set<TravelClaimLine>();

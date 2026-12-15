@@ -1,0 +1,676 @@
+using System.Globalization;
+using System.Text.Json;
+using Jama.Application.Common;
+using Jama.Application.Common.Interfaces;
+using Jama.Application.Common.Models;
+using Jama.Domain.Entities;
+using MediatR;
+using Microsoft.EntityFrameworkCore;
+
+namespace Jama.Application.SiteVisits;
+
+// ===== DTOs =====
+
+public sealed record SiteVisitNote(string Text, bool Done);
+
+public sealed record SiteVisitMediaDto(
+    Guid Id, Guid? ItemId, string Kind, string? Role, string ContentType, long Size, int? DurationSeconds, string? Transcript,
+    DateTime CreatedAt, string CreatedByName);
+
+public sealed record SiteVisitAreaDto(Guid Id, string Name, int SortOrder);
+
+public sealed record SiteVisitItemDto(
+    Guid Id, string Section, Guid? AreaId, string? Name, string? Kind, string? Condition, string? BrandModel, string? Spec,
+    decimal? Quantity, decimal? Days, string? StoredAt, string? Remarks, string? Notes, int SortOrder,
+    IReadOnlyList<SiteVisitMediaDto> Photos, IReadOnlyList<SiteVisitMediaDto> Voices);
+
+public sealed record SiteVisitDto(
+    Guid Id, string Number, string Status, DateOnly VisitDate, string? CustomerName, string? ContactPerson, string? Phone,
+    string? Email, string? SiteAddress, string? BuildingFloor, string? MapPin, double? Latitude, double? Longitude,
+    IReadOnlyList<SiteVisitNote> Notes, string? EngineerName, string? CustomerRepName,
+    SiteVisitMediaDto? EngineerSignature, SiteVisitMediaDto? CustomerSignature,
+    string CreatedByName, DateTime CreatedAt, DateTime? UpdatedAt, string? UpdatedByName, DateTime? SubmittedAt,
+    IReadOnlyList<SiteVisitAreaDto> Areas, IReadOnlyList<SiteVisitItemDto> Items, bool CanEdit, bool CanManage);
+
+public sealed record SiteVisitBriefDto(
+    Guid Id, string Number, string Status, DateOnly VisitDate, string? CustomerName, string? SiteAddress, int Cameras,
+    int Faulty, int Photos, int VoiceNotes, string CreatedByName, DateTime CreatedAt, DateTime? UpdatedAt, DateTime? SubmittedAt);
+
+public sealed record SiteVisitFile(Stream Content, string ContentType, string FileName);
+
+// ===== Rules =====
+
+public static class SiteVisitRules
+{
+    public const string Draft = "Draft";
+    public const string Submitted = "Submitted";
+
+    public static readonly string[] Sections = ["Camera", "Equipment", "Stock", "Material", "Manpower"];
+    public static readonly string[] CameraKinds = ["Dome", "Bullet", "PTZ"];
+    public static readonly string[] Conditions = ["Good", "Fair", "Faulty"];
+
+    internal static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
+
+    public static DateOnly DohaToday(TimeProvider clock) => DateOnly.FromDateTime(clock.GetUtcNow().UtcDateTime.AddHours(3));
+
+    public static bool CanManage(ICurrentUser user) =>
+        user.Role == Roles.Admin || user.IsSuperAdmin || user.Has(Permissions.SiteVisitManage);
+
+    public static bool CanUse(ICurrentUser user) =>
+        CanManage(user) || user.Role == Roles.Technician || user.Has(Permissions.SiteVisitWork);
+
+    /// <summary>The office sees every report; everyone else only their own.</summary>
+    public static bool CanSee(ICurrentUser user, SiteVisit visit) => CanManage(user) || visit.CreatedById == user.UserId;
+
+    /// <summary>The technician edits his report until he submits it; the office can always correct one.</summary>
+    public static bool CanEdit(ICurrentUser user, SiteVisit visit) =>
+        CanManage(user) || (visit.CreatedById == user.UserId && visit.Status == Draft);
+
+    public static string? Clean(string? value, int max)
+    {
+        if (string.IsNullOrWhiteSpace(value)) return null;
+        var t = value.Trim();
+        return t.Length > max ? t[..max] : t;
+    }
+
+    public static string? Pick(string? value, string[] allowed) =>
+        allowed.FirstOrDefault(a => a.Equals((value ?? "").Trim(), StringComparison.OrdinalIgnoreCase));
+
+    public static IReadOnlyList<SiteVisitNote> ReadNotes(string json)
+    {
+        try { return JsonSerializer.Deserialize<List<SiteVisitNote>>(json, Json) ?? []; }
+        catch (JsonException) { return []; }
+    }
+
+    public static SiteVisitMediaDto ToDto(SiteVisitMedia m) =>
+        new(m.Id, m.ItemId, m.Kind, m.Role, m.ContentType, m.Size, m.DurationSeconds, m.Transcript, m.CreatedAt, m.CreatedByName);
+
+    public static SiteVisitDto ToDto(SiteVisit v, ICurrentUser user)
+    {
+        var media = v.Media.OrderBy(m => m.CreatedAt).ToList();
+        SiteVisitMediaDto? Signature(string role) =>
+            media.Where(m => m.Kind == "Signature" && m.Role == role).Select(ToDto).LastOrDefault();
+        return new SiteVisitDto(
+            v.Id, v.Number, v.Status, v.VisitDate, v.CustomerName, v.ContactPerson, v.Phone, v.Email, v.SiteAddress,
+            v.BuildingFloor, v.MapPin, v.Latitude, v.Longitude, ReadNotes(v.NotesJson), v.EngineerName, v.CustomerRepName,
+            Signature("Engineer"), Signature("Customer"), v.CreatedByName, v.CreatedAt, v.UpdatedAt, v.UpdatedByName, v.SubmittedAt,
+            v.Areas.OrderBy(a => a.SortOrder).ThenBy(a => a.CreatedAt).Select(a => new SiteVisitAreaDto(a.Id, a.Name, a.SortOrder)).ToList(),
+            v.Items.OrderBy(i => i.SortOrder).ThenBy(i => i.CreatedAt).Select(i => new SiteVisitItemDto(
+                i.Id, i.Section, i.AreaId, i.Name, i.Kind, i.Condition, i.BrandModel, i.Spec, i.Quantity, i.Days, i.StoredAt,
+                i.Remarks, i.Notes, i.SortOrder,
+                media.Where(m => m.ItemId == i.Id && m.Kind == "Photo").Select(ToDto).ToList(),
+                media.Where(m => m.ItemId == i.Id && m.Kind == "Voice").Select(ToDto).ToList())).ToList(),
+            CanEdit(user, v), CanManage(user));
+    }
+
+    /// <summary>The visit with its floors, rows and media: four small queries (tracking joins them up), never one wide join.</summary>
+    internal static async Task<SiteVisit?> LoadAsync(IApplicationDbContext db, Guid id, CancellationToken ct)
+    {
+        var v = await db.SiteVisits.FirstOrDefaultAsync(x => x.Id == id, ct);
+        if (v is null) return null;
+        await db.SiteVisitAreas.Where(a => a.SiteVisitId == id).LoadAsync(ct);
+        await db.SiteVisitItems.Where(i => i.SiteVisitId == id).LoadAsync(ct);
+        await db.SiteVisitMedia.Where(m => m.SiteVisitId == id).LoadAsync(ct);
+        return v;
+    }
+
+    /// <summary>"Ali Khan &lt;ali@jamago.qa&gt;" (the audit form) to "Ali Khan", for the report itself.</summary>
+    public static string? PersonName(string? displayName)
+    {
+        if (string.IsNullOrWhiteSpace(displayName)) return displayName;
+        var cut = displayName.IndexOf('<');
+        return cut > 0 ? displayName[..cut].Trim() : displayName.Trim();
+    }
+
+    internal static void Touch(SiteVisit v, ICurrentUser user, TimeProvider clock)
+    {
+        v.UpdatedAt = clock.GetUtcNow().UtcDateTime;
+        v.UpdatedByName = user.DisplayName;
+    }
+
+    /// <summary>
+    /// Rows the paper form already prints — the four installed-equipment boxes and the three required-material
+    /// lines — so the technician fills them in rather than typing them.
+    /// </summary>
+    internal static IEnumerable<SiteVisitItem> Starters(Guid visitId, DateTime now)
+    {
+        var order = 0;
+        foreach (var (name, spec) in new[] { ("NVR", "Model / Ch."), ("Rack", "Size (U)"), ("UPS", "Rating (VA)"), ("Switch", "Ports / PoE") })
+            yield return new SiteVisitItem
+            {
+                Id = Guid.CreateVersion7(), SiteVisitId = visitId, Section = "Equipment", Name = name, Kind = spec,
+                SortOrder = order += 10, CreatedAt = now,
+            };
+        foreach (var name in new[] { "CCTV Cameras", "NVRs", "Storage (HDD)" })
+            yield return new SiteVisitItem
+            {
+                Id = Guid.CreateVersion7(), SiteVisitId = visitId, Section = "Material", Name = name, SortOrder = order += 10, CreatedAt = now,
+            };
+    }
+}
+
+// ===== Queries =====
+
+public sealed record GetSiteVisitsQuery(string? Search, string? Status, bool MineOnly) : IRequest<ApiResult<IReadOnlyList<SiteVisitBriefDto>>>;
+
+public sealed class GetSiteVisitsHandler(IApplicationDbContext db, ICurrentUser user)
+    : IRequestHandler<GetSiteVisitsQuery, ApiResult<IReadOnlyList<SiteVisitBriefDto>>>
+{
+    public async Task<ApiResult<IReadOnlyList<SiteVisitBriefDto>>> Handle(GetSiteVisitsQuery r, CancellationToken ct)
+    {
+        if (!SiteVisitRules.CanUse(user)) return ApiResult<IReadOnlyList<SiteVisitBriefDto>>.Failure("Not available.");
+        var q = db.SiteVisits.AsNoTracking();
+        if (r.MineOnly || !SiteVisitRules.CanManage(user)) q = q.Where(v => v.CreatedById == user.UserId);
+        if (SiteVisitRules.Pick(r.Status, [SiteVisitRules.Draft, SiteVisitRules.Submitted]) is { } status) q = q.Where(v => v.Status == status);
+        if (!string.IsNullOrWhiteSpace(r.Search))
+        {
+            var s = r.Search.Trim().ToLower();
+            q = q.Where(v => v.Number.ToLower().Contains(s)
+                || (v.CustomerName != null && v.CustomerName.ToLower().Contains(s))
+                || (v.SiteAddress != null && v.SiteAddress.ToLower().Contains(s))
+                || (v.ContactPerson != null && v.ContactPerson.ToLower().Contains(s))
+                || v.CreatedByName.ToLower().Contains(s));
+        }
+
+        var rows = await q.OrderByDescending(v => v.CreatedAt).Take(300)
+            .Select(v => new SiteVisitBriefDto(
+                v.Id, v.Number, v.Status, v.VisitDate, v.CustomerName, v.SiteAddress,
+                v.Items.Count(i => i.Section == "Camera"),
+                v.Items.Count(i => i.Section == "Camera" && i.Condition == "Faulty"),
+                v.Media.Count(m => m.Kind == "Photo"),
+                v.Media.Count(m => m.Kind == "Voice"),
+                v.CreatedByName, v.CreatedAt, v.UpdatedAt, v.SubmittedAt))
+            .ToListAsync(ct);
+        return ApiResult<IReadOnlyList<SiteVisitBriefDto>>.Success(rows);
+    }
+}
+
+public sealed record GetSiteVisitQuery(Guid Id) : IRequest<ApiResult<SiteVisitDto>>;
+
+public sealed class GetSiteVisitHandler(IApplicationDbContext db, ICurrentUser user) : IRequestHandler<GetSiteVisitQuery, ApiResult<SiteVisitDto>>
+{
+    public async Task<ApiResult<SiteVisitDto>> Handle(GetSiteVisitQuery r, CancellationToken ct)
+    {
+        var v = await SiteVisitRules.LoadAsync(db, r.Id, ct);
+        if (v is null || !SiteVisitRules.CanSee(user, v)) return ApiResult<SiteVisitDto>.Failure("Site visit not found.");
+        return ApiResult<SiteVisitDto>.Success(SiteVisitRules.ToDto(v, user));
+    }
+}
+
+public sealed record GetSiteVisitMediaQuery(Guid MediaId) : IRequest<ApiResult<SiteVisitFile>>;
+
+public sealed class GetSiteVisitMediaHandler(IApplicationDbContext db, ICurrentUser user, IFileStorage storage)
+    : IRequestHandler<GetSiteVisitMediaQuery, ApiResult<SiteVisitFile>>
+{
+    public async Task<ApiResult<SiteVisitFile>> Handle(GetSiteVisitMediaQuery r, CancellationToken ct)
+    {
+        var m = await db.SiteVisitMedia.AsNoTracking().Include(x => x.SiteVisit).FirstOrDefaultAsync(x => x.Id == r.MediaId, ct);
+        if (m is null || !SiteVisitRules.CanSee(user, m.SiteVisit)) return ApiResult<SiteVisitFile>.Failure("File not found.");
+        var stream = await storage.OpenReadAsync(m.StorageKey, ct);
+        if (stream is null) return ApiResult<SiteVisitFile>.Failure("The file is missing.");
+        var ext = Path.GetExtension(m.StorageKey);
+        return ApiResult<SiteVisitFile>.Success(new(stream, m.ContentType, $"{m.SiteVisit.Number}-{m.Kind.ToLowerInvariant()}{ext}"));
+    }
+}
+
+// ===== Report =====
+
+public sealed record CreateSiteVisitCommand(string? CustomerName, string? SiteAddress) : IRequest<ApiResult<SiteVisitDto>>;
+
+public sealed class CreateSiteVisitHandler(IApplicationDbContext db, ICurrentUser user, TimeProvider clock)
+    : IRequestHandler<CreateSiteVisitCommand, ApiResult<SiteVisitDto>>
+{
+    public async Task<ApiResult<SiteVisitDto>> Handle(CreateSiteVisitCommand r, CancellationToken ct)
+    {
+        if (!SiteVisitRules.CanUse(user)) return ApiResult<SiteVisitDto>.Failure("You cannot make site visit reports.");
+        var now = clock.GetUtcNow().UtcDateTime;
+        var next = await db.NextSequenceValueAsync(DocumentSequences.SiteVisitNumbers, ct);
+        var v = new SiteVisit
+        {
+            Id = Guid.CreateVersion7(),
+            Number = string.Create(CultureInfo.InvariantCulture, $"SV-JG-{next:00000}"),
+            Status = SiteVisitRules.Draft,
+            VisitDate = SiteVisitRules.DohaToday(clock),
+            CustomerName = SiteVisitRules.Clean(r.CustomerName, 200),
+            SiteAddress = SiteVisitRules.Clean(r.SiteAddress, 500),
+            EngineerName = SiteVisitRules.Clean(SiteVisitRules.PersonName(user.DisplayName), 200),
+            CreatedById = user.UserId,
+            CreatedByName = user.DisplayName ?? "Technician",
+            CreatedAt = now,
+        };
+        db.SiteVisits.Add(v);
+        db.SiteVisitItems.AddRange(SiteVisitRules.Starters(v.Id, now));
+        await db.SaveChangesAsync(ct);
+        var saved = await SiteVisitRules.LoadAsync(db, v.Id, ct);
+        return ApiResult<SiteVisitDto>.Success(SiteVisitRules.ToDto(saved!, user));
+    }
+}
+
+public sealed record UpdateSiteVisitCommand : IRequest<ApiResult<SiteVisitDto>>
+{
+    public Guid Id { get; init; }
+    public DateOnly? VisitDate { get; init; }
+    public string? CustomerName { get; init; }
+    public string? ContactPerson { get; init; }
+    public string? Phone { get; init; }
+    public string? Email { get; init; }
+    public string? SiteAddress { get; init; }
+    public string? BuildingFloor { get; init; }
+    public string? MapPin { get; init; }
+    public double? Latitude { get; init; }
+    public double? Longitude { get; init; }
+    public IReadOnlyList<SiteVisitNote>? Notes { get; init; }
+    public string? EngineerName { get; init; }
+    public string? CustomerRepName { get; init; }
+}
+
+public sealed class UpdateSiteVisitHandler(IApplicationDbContext db, ICurrentUser user, TimeProvider clock)
+    : IRequestHandler<UpdateSiteVisitCommand, ApiResult<SiteVisitDto>>
+{
+    public async Task<ApiResult<SiteVisitDto>> Handle(UpdateSiteVisitCommand r, CancellationToken ct)
+    {
+        var v = await SiteVisitRules.LoadAsync(db, r.Id, ct);
+        if (v is null || !SiteVisitRules.CanSee(user, v)) return ApiResult<SiteVisitDto>.Failure("Site visit not found.");
+        if (!SiteVisitRules.CanEdit(user, v)) return ApiResult<SiteVisitDto>.Failure("This report has been submitted. Ask the office to send it back to you.");
+
+        v.VisitDate = r.VisitDate ?? v.VisitDate;
+        v.CustomerName = SiteVisitRules.Clean(r.CustomerName, 200);
+        v.ContactPerson = SiteVisitRules.Clean(r.ContactPerson, 200);
+        v.Phone = SiteVisitRules.Clean(r.Phone, 60);
+        v.Email = SiteVisitRules.Clean(r.Email, 200);
+        v.SiteAddress = SiteVisitRules.Clean(r.SiteAddress, 500);
+        v.BuildingFloor = SiteVisitRules.Clean(r.BuildingFloor, 200);
+        v.MapPin = SiteVisitRules.Clean(r.MapPin, 500);
+        v.Latitude = r.Latitude is >= -90 and <= 90 ? r.Latitude : null;
+        v.Longitude = r.Longitude is >= -180 and <= 180 ? r.Longitude : null;
+        if (r.Notes is not null)
+            v.NotesJson = JsonSerializer.Serialize(
+                r.Notes.Where(n => !string.IsNullOrWhiteSpace(n.Text)).Take(40)
+                    .Select(n => new SiteVisitNote(SiteVisitRules.Clean(n.Text, 500)!, n.Done)).ToList(),
+                SiteVisitRules.Json);
+        v.EngineerName = SiteVisitRules.Clean(r.EngineerName, 200);
+        v.CustomerRepName = SiteVisitRules.Clean(r.CustomerRepName, 200);
+        SiteVisitRules.Touch(v, user, clock);
+        await db.SaveChangesAsync(ct);
+        return ApiResult<SiteVisitDto>.Success(SiteVisitRules.ToDto(v, user));
+    }
+}
+
+/// <summary>Submit (technician hands it to the office) or reopen (the office sends it back).</summary>
+public sealed record SetSiteVisitStatusCommand(Guid Id, bool Submit) : IRequest<ApiResult<SiteVisitDto>>;
+
+public sealed class SetSiteVisitStatusHandler(IApplicationDbContext db, ICurrentUser user, TimeProvider clock)
+    : IRequestHandler<SetSiteVisitStatusCommand, ApiResult<SiteVisitDto>>
+{
+    public async Task<ApiResult<SiteVisitDto>> Handle(SetSiteVisitStatusCommand r, CancellationToken ct)
+    {
+        var v = await SiteVisitRules.LoadAsync(db, r.Id, ct);
+        if (v is null || !SiteVisitRules.CanSee(user, v)) return ApiResult<SiteVisitDto>.Failure("Site visit not found.");
+        if (r.Submit)
+        {
+            if (!SiteVisitRules.CanEdit(user, v)) return ApiResult<SiteVisitDto>.Failure("This report is already submitted.");
+            if (string.IsNullOrWhiteSpace(v.CustomerName)) return ApiResult<SiteVisitDto>.Failure("Fill in the customer before submitting.");
+            if (!v.Items.Any(i => i.Section == "Camera") && !v.Items.Any(i => i.Section == "Equipment" && i.Condition != null))
+                return ApiResult<SiteVisitDto>.Failure("Add at least one camera or installed item before submitting.");
+            v.Status = SiteVisitRules.Submitted;
+            v.SubmittedAt = clock.GetUtcNow().UtcDateTime;
+        }
+        else
+        {
+            if (!SiteVisitRules.CanManage(user)) return ApiResult<SiteVisitDto>.Failure("Only the office can send a report back.");
+            v.Status = SiteVisitRules.Draft;
+            v.SubmittedAt = null;
+        }
+        SiteVisitRules.Touch(v, user, clock);
+        await db.SaveChangesAsync(ct);
+        return ApiResult<SiteVisitDto>.Success(SiteVisitRules.ToDto(v, user));
+    }
+}
+
+public sealed record DeleteSiteVisitCommand(Guid Id) : IRequest<ApiResult<bool>>;
+
+public sealed class DeleteSiteVisitHandler(IApplicationDbContext db, ICurrentUser user, IFileStorage storage)
+    : IRequestHandler<DeleteSiteVisitCommand, ApiResult<bool>>
+{
+    public async Task<ApiResult<bool>> Handle(DeleteSiteVisitCommand r, CancellationToken ct)
+    {
+        var v = await SiteVisitRules.LoadAsync(db, r.Id, ct);
+        if (v is null || !SiteVisitRules.CanSee(user, v)) return ApiResult<bool>.Failure("Site visit not found.");
+        // A technician may throw away his own unfinished draft; anything submitted is the office's to delete.
+        if (!SiteVisitRules.CanManage(user) && v.Status != SiteVisitRules.Draft)
+            return ApiResult<bool>.Failure("A submitted report can only be deleted by the office.");
+        var keys = v.Media.Select(m => m.StorageKey).ToList();
+        db.SiteVisits.Remove(v);
+        await db.SaveChangesAsync(ct);
+        foreach (var key in keys) await storage.DeleteAsync(key, ct);
+        return ApiResult<bool>.Success(true);
+    }
+}
+
+// ===== Floors / areas =====
+
+public sealed record SaveSiteVisitAreaCommand(Guid VisitId, Guid? AreaId, string? Name, int? SortOrder) : IRequest<ApiResult<SiteVisitDto>>;
+
+public sealed class SaveSiteVisitAreaHandler(IApplicationDbContext db, ICurrentUser user, TimeProvider clock)
+    : IRequestHandler<SaveSiteVisitAreaCommand, ApiResult<SiteVisitDto>>
+{
+    public async Task<ApiResult<SiteVisitDto>> Handle(SaveSiteVisitAreaCommand r, CancellationToken ct)
+    {
+        var v = await SiteVisitRules.LoadAsync(db, r.VisitId, ct);
+        if (v is null || !SiteVisitRules.CanSee(user, v)) return ApiResult<SiteVisitDto>.Failure("Site visit not found.");
+        if (!SiteVisitRules.CanEdit(user, v)) return ApiResult<SiteVisitDto>.Failure("This report has been submitted.");
+        var name = SiteVisitRules.Clean(r.Name, 100);
+        if (name is null) return ApiResult<SiteVisitDto>.Failure("Name the floor or area.");
+        if (v.Areas.Any(a => a.Id != r.AreaId && a.Name.Equals(name, StringComparison.OrdinalIgnoreCase)))
+            return ApiResult<SiteVisitDto>.Failure($"\"{name}\" is already in this report.");
+
+        if (r.AreaId is Guid id)
+        {
+            var area = v.Areas.FirstOrDefault(a => a.Id == id);
+            if (area is null) return ApiResult<SiteVisitDto>.Failure("Floor not found.");
+            area.Name = name;
+            if (r.SortOrder is int order) area.SortOrder = order;
+            area.UpdatedAt = clock.GetUtcNow().UtcDateTime;
+        }
+        else
+        {
+            var area = new SiteVisitArea
+            {
+                Id = Guid.CreateVersion7(), SiteVisitId = v.Id, Name = name,
+                SortOrder = r.SortOrder ?? (v.Areas.Count == 0 ? 10 : v.Areas.Max(a => a.SortOrder) + 10),
+                CreatedAt = clock.GetUtcNow().UtcDateTime,
+            };
+            db.SiteVisitAreas.Add(area);
+            v.Areas.Add(area);
+        }
+        SiteVisitRules.Touch(v, user, clock);
+        await db.SaveChangesAsync(ct);
+        return ApiResult<SiteVisitDto>.Success(SiteVisitRules.ToDto(v, user));
+    }
+}
+
+public sealed record DeleteSiteVisitAreaCommand(Guid VisitId, Guid AreaId) : IRequest<ApiResult<SiteVisitDto>>;
+
+public sealed class DeleteSiteVisitAreaHandler(IApplicationDbContext db, ICurrentUser user, IFileStorage storage, TimeProvider clock)
+    : IRequestHandler<DeleteSiteVisitAreaCommand, ApiResult<SiteVisitDto>>
+{
+    public async Task<ApiResult<SiteVisitDto>> Handle(DeleteSiteVisitAreaCommand r, CancellationToken ct)
+    {
+        var v = await SiteVisitRules.LoadAsync(db, r.VisitId, ct);
+        if (v is null || !SiteVisitRules.CanSee(user, v)) return ApiResult<SiteVisitDto>.Failure("Site visit not found.");
+        if (!SiteVisitRules.CanEdit(user, v)) return ApiResult<SiteVisitDto>.Failure("This report has been submitted.");
+        var area = v.Areas.FirstOrDefault(a => a.Id == r.AreaId);
+        if (area is null) return ApiResult<SiteVisitDto>.Failure("Floor not found.");
+
+        var itemIds = v.Items.Where(i => i.AreaId == area.Id).Select(i => i.Id).ToHashSet();
+        var media = v.Media.Where(m => m.ItemId is Guid id && itemIds.Contains(id)).ToList();
+        db.SiteVisitMedia.RemoveRange(media);
+        db.SiteVisitItems.RemoveRange(v.Items.Where(i => itemIds.Contains(i.Id)));
+        db.SiteVisitAreas.Remove(area);
+        SiteVisitRules.Touch(v, user, clock);
+        await db.SaveChangesAsync(ct);
+        foreach (var m in media) await storage.DeleteAsync(m.StorageKey, ct);
+        v.Areas.Remove(area);
+        v.Items.RemoveAll(i => itemIds.Contains(i.Id));
+        v.Media.RemoveAll(m => media.Contains(m));
+        return ApiResult<SiteVisitDto>.Success(SiteVisitRules.ToDto(v, user));
+    }
+}
+
+// ===== Cameras and other rows =====
+
+public sealed record SaveSiteVisitItemCommand : IRequest<ApiResult<SiteVisitItemDto>>
+{
+    public Guid VisitId { get; init; }
+    public Guid? ItemId { get; init; }
+    public string? Section { get; init; }
+    public Guid? AreaId { get; init; }
+    public string? Name { get; init; }
+    public string? Kind { get; init; }
+    public string? Condition { get; init; }
+    public string? BrandModel { get; init; }
+    public string? Spec { get; init; }
+    public decimal? Quantity { get; init; }
+    public decimal? Days { get; init; }
+    public string? StoredAt { get; init; }
+    public string? Remarks { get; init; }
+    public string? Notes { get; init; }
+}
+
+public sealed class SaveSiteVisitItemHandler(IApplicationDbContext db, ICurrentUser user, TimeProvider clock)
+    : IRequestHandler<SaveSiteVisitItemCommand, ApiResult<SiteVisitItemDto>>
+{
+    public async Task<ApiResult<SiteVisitItemDto>> Handle(SaveSiteVisitItemCommand r, CancellationToken ct)
+    {
+        static ApiResult<SiteVisitItemDto> Fail(string m) => ApiResult<SiteVisitItemDto>.Failure(m);
+        var v = await SiteVisitRules.LoadAsync(db, r.VisitId, ct);
+        if (v is null || !SiteVisitRules.CanSee(user, v)) return Fail("Site visit not found.");
+        if (!SiteVisitRules.CanEdit(user, v)) return Fail("This report has been submitted.");
+
+        var now = clock.GetUtcNow().UtcDateTime;
+        SiteVisitItem item;
+        if (r.ItemId is Guid id)
+        {
+            item = v.Items.FirstOrDefault(i => i.Id == id)!;
+            if (item is null) return Fail("Item not found.");
+            item.UpdatedAt = now;
+        }
+        else
+        {
+            var section = SiteVisitRules.Pick(r.Section, SiteVisitRules.Sections);
+            if (section is null) return Fail("Unknown part of the report.");
+            item = new SiteVisitItem
+            {
+                Id = Guid.CreateVersion7(), SiteVisitId = v.Id, Section = section,
+                SortOrder = v.Items.Count == 0 ? 10 : v.Items.Max(i => i.SortOrder) + 10, CreatedAt = now,
+            };
+            db.SiteVisitItems.Add(item);
+            v.Items.Add(item);
+        }
+
+        if (item.Section == "Camera")
+        {
+            if (r.AreaId is null || v.Areas.All(a => a.Id != r.AreaId)) return Fail("Choose the floor this camera is on.");
+            item.AreaId = r.AreaId;
+            item.Kind = SiteVisitRules.Pick(r.Kind, SiteVisitRules.CameraKinds);
+        }
+        else
+        {
+            item.AreaId = null;
+            item.Kind = SiteVisitRules.Clean(r.Kind, 40);
+        }
+
+        if (r.Quantity is < 0 or > 1_000_000 || r.Days is < 0 or > 10_000) return Fail("Check the quantity.");
+        item.Name = SiteVisitRules.Clean(r.Name, 200);
+        item.Condition = SiteVisitRules.Pick(r.Condition, SiteVisitRules.Conditions);
+        item.BrandModel = SiteVisitRules.Clean(r.BrandModel, 200);
+        item.Spec = SiteVisitRules.Clean(r.Spec, 300);
+        item.Quantity = r.Quantity;
+        item.Days = r.Days;
+        item.StoredAt = SiteVisitRules.Clean(r.StoredAt, 200);
+        item.Remarks = SiteVisitRules.Clean(r.Remarks, 1000);
+        item.Notes = SiteVisitRules.Clean(r.Notes, 4000);
+        SiteVisitRules.Touch(v, user, clock);
+        await db.SaveChangesAsync(ct);
+        return ApiResult<SiteVisitItemDto>.Success(SiteVisitRules.ToDto(v, user).Items.First(i => i.Id == item.Id));
+    }
+}
+
+public sealed record DeleteSiteVisitItemCommand(Guid VisitId, Guid ItemId) : IRequest<ApiResult<bool>>;
+
+public sealed class DeleteSiteVisitItemHandler(IApplicationDbContext db, ICurrentUser user, IFileStorage storage, TimeProvider clock)
+    : IRequestHandler<DeleteSiteVisitItemCommand, ApiResult<bool>>
+{
+    public async Task<ApiResult<bool>> Handle(DeleteSiteVisitItemCommand r, CancellationToken ct)
+    {
+        var v = await SiteVisitRules.LoadAsync(db, r.VisitId, ct);
+        if (v is null || !SiteVisitRules.CanSee(user, v)) return ApiResult<bool>.Failure("Site visit not found.");
+        if (!SiteVisitRules.CanEdit(user, v)) return ApiResult<bool>.Failure("This report has been submitted.");
+        var item = v.Items.FirstOrDefault(i => i.Id == r.ItemId);
+        if (item is null) return ApiResult<bool>.Failure("Item not found.");
+        var media = v.Media.Where(m => m.ItemId == item.Id).ToList();
+        db.SiteVisitMedia.RemoveRange(media);
+        db.SiteVisitItems.Remove(item);
+        SiteVisitRules.Touch(v, user, clock);
+        await db.SaveChangesAsync(ct);
+        foreach (var m in media) await storage.DeleteAsync(m.StorageKey, ct);
+        return ApiResult<bool>.Success(true);
+    }
+}
+
+// ===== Photos, voice notes, signatures =====
+
+public sealed record UploadSiteVisitMediaCommand : IRequest<ApiResult<SiteVisitMediaDto>>
+{
+    public Guid VisitId { get; init; }
+    public Guid? ItemId { get; init; }
+    public string? Kind { get; init; }
+    public string? Role { get; init; }
+    public int? DurationSeconds { get; init; }
+    public string? Transcript { get; init; }
+    public string? FileName { get; init; }
+    public string? ContentType { get; init; }
+    public long Size { get; init; }
+    public Stream? Content { get; init; }
+}
+
+public sealed class UploadSiteVisitMediaHandler(IApplicationDbContext db, ICurrentUser user, IFileStorage storage, TimeProvider clock)
+    : IRequestHandler<UploadSiteVisitMediaCommand, ApiResult<SiteVisitMediaDto>>
+{
+    private const long MaxPhoto = 15 * 1024 * 1024;
+    private const long MaxVoice = 25 * 1024 * 1024;
+
+    public async Task<ApiResult<SiteVisitMediaDto>> Handle(UploadSiteVisitMediaCommand r, CancellationToken ct)
+    {
+        static ApiResult<SiteVisitMediaDto> Fail(string m) => ApiResult<SiteVisitMediaDto>.Failure(m);
+        var kind = SiteVisitRules.Pick(r.Kind, ["Photo", "Voice", "Signature"]);
+        if (kind is null) return Fail("Unknown file kind.");
+        if (r.Content is null || r.Size <= 0) return Fail("The file is empty.");
+        if (r.Size > (kind == "Voice" ? MaxVoice : MaxPhoto)) return Fail("The file is too big.");
+
+        var v = await SiteVisitRules.LoadAsync(db, r.VisitId, ct);
+        if (v is null || !SiteVisitRules.CanSee(user, v)) return Fail("Site visit not found.");
+        if (!SiteVisitRules.CanEdit(user, v)) return Fail("This report has been submitted.");
+        string? role = null;
+        if (kind == "Signature")
+        {
+            role = SiteVisitRules.Pick(r.Role, ["Engineer", "Customer"]);
+            if (role is null) return Fail("Whose signature is this?");
+        }
+        else if (r.ItemId is null || v.Items.All(i => i.Id != r.ItemId)) return Fail("Item not found.");
+
+        var buffer = new MemoryStream();
+        await r.Content.CopyToAsync(buffer, ct);
+        var ext = Sniff(buffer.GetBuffer()[..(int)Math.Min(buffer.Length, 32)]);
+        var isImage = ext is ".jpg" or ".png" or ".webp";
+        if (ext is null || (kind == "Voice") == isImage)
+            return Fail(kind == "Voice" ? "This recording could not be read. Record it again." : "Upload a JPG, PNG or WEBP photo.");
+
+        var media = new SiteVisitMedia
+        {
+            Id = Guid.CreateVersion7(),
+            SiteVisitId = v.Id,
+            ItemId = kind == "Signature" ? null : r.ItemId,
+            Kind = kind,
+            Role = role,
+            ContentType = ext switch
+            {
+                ".jpg" => "image/jpeg", ".png" => "image/png", ".webp" => "image/webp",
+                ".webm" => "audio/webm", ".ogg" => "audio/ogg", ".m4a" => "audio/mp4", ".wav" => "audio/wav", _ => "audio/mpeg",
+            },
+            Size = buffer.Length,
+            DurationSeconds = kind == "Voice" && r.DurationSeconds is > 0 and < 3600 ? r.DurationSeconds : null,
+            Transcript = kind == "Voice" ? SiteVisitRules.Clean(r.Transcript, 8000) : null,
+            CreatedByName = user.DisplayName ?? "Technician",
+            CreatedAt = clock.GetUtcNow().UtcDateTime,
+        };
+        media.StorageKey = string.Join('/', "site-visits", v.Id.ToString(), $"{media.Id}{ext}");
+        buffer.Position = 0;
+        await storage.SaveAsync(buffer, media.StorageKey, ct);
+
+        // A new signature replaces the old one.
+        var replaced = kind == "Signature" ? v.Media.Where(m => m.Kind == "Signature" && m.Role == role).ToList() : [];
+        db.SiteVisitMedia.RemoveRange(replaced);
+        db.SiteVisitMedia.Add(media);
+        SiteVisitRules.Touch(v, user, clock);
+        await db.SaveChangesAsync(ct);
+        foreach (var old in replaced) await storage.DeleteAsync(old.StorageKey, ct);
+        return ApiResult<SiteVisitMediaDto>.Success(SiteVisitRules.ToDto(media));
+    }
+
+    /// <summary>What the bytes really are, whatever the phone called the file.</summary>
+    private static string? Sniff(byte[] h)
+    {
+        bool At(int offset, params byte[] magic) => h.Length >= offset + magic.Length && h.AsSpan(offset, magic.Length).SequenceEqual(magic);
+        if (At(0, 0xFF, 0xD8, 0xFF)) return ".jpg";
+        if (At(0, 0x89, 0x50, 0x4E, 0x47)) return ".png";
+        if (At(0, (byte)'R', (byte)'I', (byte)'F', (byte)'F') && At(8, (byte)'W', (byte)'E', (byte)'B', (byte)'P')) return ".webp";
+        if (At(0, (byte)'R', (byte)'I', (byte)'F', (byte)'F') && At(8, (byte)'W', (byte)'A', (byte)'V', (byte)'E')) return ".wav";
+        if (At(0, 0x1A, 0x45, 0xDF, 0xA3)) return ".webm";
+        if (At(0, (byte)'O', (byte)'g', (byte)'g', (byte)'S')) return ".ogg";
+        if (At(4, (byte)'f', (byte)'t', (byte)'y', (byte)'p')) return ".m4a";
+        if (At(0, (byte)'I', (byte)'D', (byte)'3') || At(0, 0xFF, 0xFB) || At(0, 0xFF, 0xF3)) return ".mp3";
+        return null;
+    }
+}
+
+public sealed record UpdateSiteVisitMediaCommand(Guid MediaId, string? Transcript) : IRequest<ApiResult<SiteVisitMediaDto>>;
+
+public sealed class UpdateSiteVisitMediaHandler(IApplicationDbContext db, ICurrentUser user, TimeProvider clock)
+    : IRequestHandler<UpdateSiteVisitMediaCommand, ApiResult<SiteVisitMediaDto>>
+{
+    public async Task<ApiResult<SiteVisitMediaDto>> Handle(UpdateSiteVisitMediaCommand r, CancellationToken ct)
+    {
+        var m = await db.SiteVisitMedia.Include(x => x.SiteVisit).FirstOrDefaultAsync(x => x.Id == r.MediaId, ct);
+        if (m is null || !SiteVisitRules.CanSee(user, m.SiteVisit)) return ApiResult<SiteVisitMediaDto>.Failure("File not found.");
+        if (!SiteVisitRules.CanEdit(user, m.SiteVisit)) return ApiResult<SiteVisitMediaDto>.Failure("This report has been submitted.");
+        if (m.Kind != "Voice") return ApiResult<SiteVisitMediaDto>.Failure("Only a voice note has text.");
+        m.Transcript = SiteVisitRules.Clean(r.Transcript, 8000);
+        m.UpdatedAt = clock.GetUtcNow().UtcDateTime;
+        SiteVisitRules.Touch(m.SiteVisit, user, clock);
+        await db.SaveChangesAsync(ct);
+        return ApiResult<SiteVisitMediaDto>.Success(SiteVisitRules.ToDto(m));
+    }
+}
+
+public sealed record DeleteSiteVisitMediaCommand(Guid MediaId) : IRequest<ApiResult<bool>>;
+
+public sealed class DeleteSiteVisitMediaHandler(IApplicationDbContext db, ICurrentUser user, IFileStorage storage, TimeProvider clock)
+    : IRequestHandler<DeleteSiteVisitMediaCommand, ApiResult<bool>>
+{
+    public async Task<ApiResult<bool>> Handle(DeleteSiteVisitMediaCommand r, CancellationToken ct)
+    {
+        var m = await db.SiteVisitMedia.Include(x => x.SiteVisit).FirstOrDefaultAsync(x => x.Id == r.MediaId, ct);
+        if (m is null || !SiteVisitRules.CanSee(user, m.SiteVisit)) return ApiResult<bool>.Failure("File not found.");
+        if (!SiteVisitRules.CanEdit(user, m.SiteVisit)) return ApiResult<bool>.Failure("This report has been submitted.");
+        db.SiteVisitMedia.Remove(m);
+        SiteVisitRules.Touch(m.SiteVisit, user, clock);
+        await db.SaveChangesAsync(ct);
+        await storage.DeleteAsync(m.StorageKey, ct);
+        return ApiResult<bool>.Success(true);
+    }
+}
+
+// ===== The PDF (office only) =====
+
+public interface ISiteVisitPdfGenerator
+{
+    Task<byte[]> GenerateAsync(SiteVisit visit, CancellationToken ct);
+}
+
+public sealed record GetSiteVisitPdfQuery(Guid Id) : IRequest<ApiResult<SiteVisitFile>>;
+
+public sealed class GetSiteVisitPdfHandler(IApplicationDbContext db, ICurrentUser user, ISiteVisitPdfGenerator pdf)
+    : IRequestHandler<GetSiteVisitPdfQuery, ApiResult<SiteVisitFile>>
+{
+    public async Task<ApiResult<SiteVisitFile>> Handle(GetSiteVisitPdfQuery r, CancellationToken ct)
+    {
+        if (!SiteVisitRules.CanManage(user)) return ApiResult<SiteVisitFile>.Failure("Site visit not found.");
+        var v = await SiteVisitRules.LoadAsync(db, r.Id, ct);
+        if (v is null) return ApiResult<SiteVisitFile>.Failure("Site visit not found.");
+        var bytes = await pdf.GenerateAsync(v, ct);
+        var customer = string.Concat((v.CustomerName ?? "").Where(c => char.IsLetterOrDigit(c) || c == ' ')).Trim().Replace(' ', '-');
+        return ApiResult<SiteVisitFile>.Success(new(new MemoryStream(bytes), "application/pdf",
+            $"Site-Visit-Report-{v.Number}{(customer.Length > 0 ? "-" + customer : "")}.pdf"));
+    }
+}

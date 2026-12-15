@@ -67,6 +67,15 @@ public static class PermissionPolicies
             .RequireAssertion(context =>
                 context.User.IsInRole(Roles.Admin) || context.User.IsInRole(Roles.Staff)));
 
+        // Site visits: every technician surveys sites; staff need one of the two grants.
+        builder.AddPolicy(AuthorizationPolicies.SiteVisitAccess, policy => policy
+            .RequireAuthenticatedUser()
+            .RequireAssertion(context =>
+                context.User.IsInRole(Roles.Admin)
+                || context.User.IsInRole(Roles.Technician)
+                || context.User.HasClaim(PermissionClaims.Type, Permissions.SiteVisitWork)
+                || context.User.HasClaim(PermissionClaims.Type, Permissions.SiteVisitManage)));
+
         // Same shape, for drawings: either grant is enough to open one.
         builder.AddPolicy(AuthorizationPolicies.DrawingRead, policy => policy
             .RequireAuthenticatedUser()

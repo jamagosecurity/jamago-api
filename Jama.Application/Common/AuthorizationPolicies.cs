@@ -53,4 +53,8 @@ public static class AuthorizationPolicies
     /// contracts. Creating and editing a contract still needs the quotation grants.
     /// </summary>
     public const string ContractRead = "contract.read";
+
+    /// <summary>Site visit reports: any technician (they all survey sites), or an account holding sitevisit.work or
+    /// sitevisit.manage. Whose reports each person sees is decided per request.</summary>
+    public const string SiteVisitAccess = "sitevisit.access";
 }

@@ -7,6 +7,7 @@ public static class DocumentSequences
     public const string TravelClaimNumbers = "TravelClaimNumbers";
     public const string ReimbursementNumbers = "ReimbursementNumbers";
     public const string ProformaNumbers = "ProformaNumbers";
+    public const string SiteVisitNumbers = "SiteVisitNumbers";
 
-    public static readonly string[] All = [TravelClaimNumbers, ReimbursementNumbers, ProformaNumbers];
+    public static readonly string[] All = [TravelClaimNumbers, ReimbursementNumbers, ProformaNumbers, SiteVisitNumbers];
 }

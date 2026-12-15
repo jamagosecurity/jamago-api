@@ -44,6 +44,10 @@ public interface IApplicationDbContext
     DbSet<MoiJobEvent> MoiJobEvents { get; }
     DbSet<MoiJobPayment> MoiJobPayments { get; }
     DbSet<MoiJobDocument> MoiJobDocuments { get; }
+    DbSet<SiteVisit> SiteVisits { get; }
+    DbSet<SiteVisitArea> SiteVisitAreas { get; }
+    DbSet<SiteVisitItem> SiteVisitItems { get; }
+    DbSet<SiteVisitMedia> SiteVisitMedia { get; }
     DbSet<CashHandover> CashHandovers { get; }
     DbSet<TravelClaim> TravelClaims { get; }
     DbSet<TravelClaimLine> TravelClaimLines { get; }

@@ -1,0 +1,454 @@
+using System.Globalization;
+using Jama.Application.Common.Interfaces;
+using Jama.Application.SiteVisits;
+using Jama.Domain.Entities;
+using QuestPDF.Fluent;
+using QuestPDF.Helpers;
+using QuestPDF.Infrastructure;
+
+namespace Jama.Infrastructure.Documents;
+
+/// <summary>
+/// The Site Visit Report, filled in: the company's own four-page form (survey, installed items and stock,
+/// requirements and notes) with the technician's photos in the boxes and his answers ticked. Office use only.
+/// </summary>
+internal sealed class SiteVisitPdfGenerator(IFileStorage storage) : ISiteVisitPdfGenerator
+{
+    // The form's palette.
+    private const string Navy = "213F78";
+    private const string NavyDeep = "1A3263";
+    private const string Blue = "4472C4";
+    private const string BlueSoft = "EEF2FA";
+    private const string Orange = "F39A2B";
+    private const string Line = "C9D5EA";
+    private const string Label = "5B6B82";
+    private const string Ink = "1C2B45";
+    private const string Good = "1E9E62";
+    private const string Fair = "D98A12";
+    private const string Bad = "D33A3A";
+
+    private const string TickSvg = "<svg viewBox='0 0 24 24' xmlns='http://www.w3.org/2000/svg'><path d='M5 12.5l4.2 4.2L19 7' fill='none' stroke='#ffffff' stroke-width='3.2' stroke-linecap='round' stroke-linejoin='round'/></svg>";
+    private const string CameraSvg = "<svg viewBox='0 0 24 24' xmlns='http://www.w3.org/2000/svg'><path d='M4 8h3l1.6-2h6.8L17 8h3v11H4z' fill='none' stroke='#9fb0cf' stroke-width='1.4'/><circle cx='12' cy='13.5' r='3.4' fill='none' stroke='#9fb0cf' stroke-width='1.4'/></svg>";
+
+    public async Task<byte[]> GenerateAsync(SiteVisit visit, CancellationToken ct)
+    {
+        // Photos and signatures, read once. One that cannot be decoded is left out rather than failing the report.
+        var images = new Dictionary<Guid, Image>();
+        foreach (var m in visit.Media.Where(m => m.Kind is "Photo" or "Signature"))
+        {
+            await using var stream = await storage.OpenReadAsync(m.StorageKey, ct);
+            if (stream is null) continue;
+            using var buffer = new MemoryStream();
+            await stream.CopyToAsync(buffer, ct);
+            try { images[m.Id] = Image.FromBinaryData(buffer.ToArray()); }
+            catch (Exception) { /* unreadable image: the box shows "No photo" */ }
+        }
+
+        var model = new Model(visit, images);
+        return Document.Create(doc => doc.Page(page =>
+        {
+            page.Size(PageSizes.A4);
+            page.Margin(0);
+            page.PageColor(Colors.White);
+            page.DefaultTextStyle(x => x.FontSize(8.5f).FontColor(Ink).FontFamily(DocumentFonts.Body));
+            page.Header().Column(h =>
+            {
+                h.Item().ShowOnce().Element(c => CoverHeader(c, model));
+                h.Item().SkipOnce().Element(c => RunningHeader(c, model));
+            });
+            page.Content().PaddingHorizontal(32).PaddingTop(14).Column(col =>
+            {
+                col.Spacing(14);
+                // EnsureSpace keeps a section title from sitting alone at the foot of a page.
+                col.Item().Element(c => InfoStrip(c, model));
+                col.Item().EnsureSpace(90).Element(c => CustomerSection(c, model));
+                col.Item().EnsureSpace(90).Element(c => CameraSection(c, model));
+                col.Item().EnsureSpace(90).Element(c => EquipmentSection(c, model));
+                col.Item().EnsureSpace(90).Element(c => StockSection(c, model));
+                col.Item().EnsureSpace(90).Element(c => MaterialSection(c, model));
+                col.Item().EnsureSpace(90).Element(c => ManpowerSection(c, model));
+                col.Item().EnsureSpace(90).Element(c => NotesSection(c, model));
+                col.Item().Element(c => SignOff(c, model));
+            });
+            page.Footer().PaddingHorizontal(32).PaddingBottom(16).Column(f =>
+            {
+                f.Item().LineHorizontal(1).LineColor(Line);
+                f.Item().PaddingTop(6).Row(r =>
+                {
+                    r.RelativeItem().Text(t =>
+                    {
+                        t.Span("Jama Go Security Equipment").Bold().FontColor(Navy).FontSize(7.5f);
+                        t.Span($" · Site Visit Report · {visit.Number}").FontColor(Label).FontSize(7.5f);
+                    });
+                    r.AutoItem().Text(t =>
+                    {
+                        t.DefaultTextStyle(x => x.FontSize(7.5f).FontColor(Label));
+                        t.Span("Page ");
+                        t.CurrentPageNumber();
+                        t.Span(" of ");
+                        t.TotalPages();
+                    });
+                });
+            });
+        })).GeneratePdf();
+    }
+
+    private sealed class Model(SiteVisit v, Dictionary<Guid, Image> images)
+    {
+        public SiteVisit Visit { get; } = v;
+        public Dictionary<Guid, Image> Images { get; } = images;
+        public List<SiteVisitItem> Items(string section) =>
+            Visit.Items.Where(i => i.Section == section).OrderBy(i => i.SortOrder).ThenBy(i => i.CreatedAt).ToList();
+        public Image? FirstPhoto(SiteVisitItem item) =>
+            Visit.Media.Where(m => m.ItemId == item.Id && m.Kind == "Photo").OrderBy(m => m.CreatedAt)
+                .Select(m => Images.GetValueOrDefault(m.Id)).FirstOrDefault(i => i is not null);
+        public int PhotoCount(SiteVisitItem item) => Visit.Media.Count(m => m.ItemId == item.Id && m.Kind == "Photo");
+        public string? Notes(SiteVisitItem item)
+        {
+            var parts = new List<string>();
+            if (!string.IsNullOrWhiteSpace(item.Notes)) parts.Add(item.Notes.Trim());
+            foreach (var voice in Visit.Media.Where(m => m.ItemId == item.Id && m.Kind == "Voice" && !string.IsNullOrWhiteSpace(m.Transcript)))
+                if (!parts.Contains(voice.Transcript!.Trim())) parts.Add("Voice: " + voice.Transcript!.Trim());
+            return parts.Count == 0 ? null : string.Join("  ·  ", parts);
+        }
+        public Image? Signature(string role) =>
+            Visit.Media.Where(m => m.Kind == "Signature" && m.Role == role).OrderByDescending(m => m.CreatedAt)
+                .Select(m => Images.GetValueOrDefault(m.Id)).FirstOrDefault(i => i is not null);
+    }
+
+    // ===== Headers =====
+
+    private static void CoverHeader(IContainer c, Model m) => c.Column(col =>
+    {
+        col.Item().Background(NavyDeep).PaddingHorizontal(32).PaddingTop(26).PaddingBottom(16).Row(row =>
+        {
+            row.RelativeItem().Column(t =>
+            {
+                t.Item().Text("CCTV SURVEY & ASSESSMENT").FontSize(8).Bold().FontColor(Orange).LetterSpacing(0.25f);
+                t.Item().PaddingTop(6).Text("Site Visit Report").FontSize(26).ExtraBold().FontColor(Colors.White);
+                t.Item().PaddingTop(4).Text("Existing system review, stock check & requirements").FontSize(9.5f).FontColor("C9D6EE");
+            });
+            row.ConstantItem(150).Column(t =>
+            {
+                t.Item().Background(Colors.White).CornerRadius(8).Padding(8).Height(62).AlignCenter().AlignMiddle()
+                    .Image(DocumentLook.Logo).FitArea();
+                t.Item().PaddingTop(8).AlignRight().Text("Your security is our concern").Italic().FontSize(8).FontColor(Orange);
+            });
+        });
+        col.Item().Height(5).Background(Orange);
+    });
+
+    private static void RunningHeader(IContainer c, Model m) => c.Column(col =>
+    {
+        col.Item().PaddingHorizontal(32).PaddingTop(18).PaddingBottom(10).Row(row =>
+        {
+            row.ConstantItem(96).Height(34).AlignLeft().AlignMiddle().Image(DocumentLook.Logo).FitArea();
+            row.RelativeItem().AlignRight().Column(t =>
+            {
+                t.Item().AlignRight().Text("SITE VISIT REPORT").FontSize(12).ExtraBold().FontColor(Navy);
+                t.Item().AlignRight().Text(x =>
+                {
+                    x.Span("Report No.  ").FontSize(8).FontColor(Label);
+                    x.Span(m.Visit.Number).FontSize(8).Bold().FontColor(Ink);
+                });
+            });
+        });
+        col.Item().Height(3).Background(Navy);
+        col.Item().Height(2).Background(Orange);
+    });
+
+    // ===== Pieces =====
+
+    private static void SectionTitle(IContainer c, int number, string title, string? aside = null) => c.Row(row =>
+    {
+        row.ConstantItem(20).Height(20).Background(Navy).CornerRadius(10).AlignCenter().AlignMiddle()
+            .Text(number.ToString(CultureInfo.InvariantCulture)).FontSize(8.5f).Bold().FontColor(Colors.White);
+        row.AutoItem().PaddingLeft(9).AlignMiddle().Text(title).FontSize(12.5f).Bold().FontColor(Navy);
+        row.RelativeItem().PaddingHorizontal(10).AlignMiddle().LineHorizontal(1).LineColor(Line);
+        if (aside is not null) row.AutoItem().AlignMiddle().Text(aside).FontSize(7.5f).FontColor(Label);
+    });
+
+    private static void Field(IContainer c, string label, string? value) => c.Row(row =>
+    {
+        row.AutoItem().AlignBottom().PaddingRight(6).Text(label).FontSize(8).SemiBold().FontColor(Label);
+        row.RelativeItem().BorderBottom(0.8f).BorderColor("A9B9D6").PaddingBottom(1).AlignBottom()
+            .Text(string.IsNullOrWhiteSpace(value) ? " " : value.Trim()).FontSize(8.5f).FontColor(Ink);
+    });
+
+    private static void Check(IContainer c, string label, bool on, string color = Blue) => c.Row(row =>
+    {
+        var box = row.AutoItem().AlignMiddle().Width(8.5f).Height(8.5f).Border(0.8f).BorderColor(on ? color : "8C9AB3").CornerRadius(1.5f);
+        if (on) box.Background(color).Padding(0.6f).Svg(TickSvg);
+        var text = row.AutoItem().AlignMiddle().PaddingLeft(3).PaddingRight(6).Text(label).FontSize(7.5f).FontColor(on ? Ink : Label);
+        if (on) text.Bold();
+    });
+
+    private static void Conditions(IContainer c, string? condition) => c.Row(row =>
+    {
+        row.AutoItem().Element(x => Check(x, "Good", condition == "Good", Good));
+        row.AutoItem().Element(x => Check(x, "Fair", condition == "Fair", Fair));
+        row.AutoItem().Element(x => Check(x, "Faulty", condition == "Faulty", Bad));
+    });
+
+    private static void Pill(IContainer c, string text, string color) =>
+        c.Background(color).CornerRadius(7).PaddingHorizontal(7).PaddingVertical(2).Text(text).FontSize(7).Bold().FontColor(Colors.White);
+
+    private static void PhotoBox(IContainer c, Image? photo, string pill, string pillColor, int extra, float height) =>
+        c.Height(height).Background(BlueSoft).Layers(l =>
+        {
+            if (photo is not null) l.PrimaryLayer().AlignCenter().AlignMiddle().Image(photo).FitArea();
+            else l.PrimaryLayer().AlignCenter().AlignMiddle().Column(x =>
+            {
+                x.Item().AlignCenter().Width(22).Height(22).Svg(CameraSvg);
+                x.Item().AlignCenter().Text("No photo").FontSize(7).FontColor("9FB0CF");
+            });
+            l.Layer().AlignLeft().AlignTop().Padding(5).Element(x => Pill(x, pill, pillColor));
+            if (extra > 0) l.Layer().AlignRight().AlignTop().Padding(5).Element(x => Pill(x, $"+{extra} photos", "3E5872"));
+        });
+
+    private static void Card(IContainer c, Action<IContainer> photo, Action<ColumnDescriptor> body) =>
+        c.Border(0.8f).BorderColor(Line).CornerRadius(6).Column(col =>
+        {
+            col.Item().Element(photo);
+            col.Item().BorderTop(0.8f).BorderColor(Line).Padding(6).Column(b => { b.Spacing(3); body(b); });
+        });
+
+    private static void Grid<T>(IContainer c, IReadOnlyList<T> items, int perRow, Action<IContainer, T> cell) => c.Column(col =>
+    {
+        col.Spacing(8);
+        foreach (var chunk in items.Chunk(perRow))
+            col.Item().ShowEntire().Row(row =>
+            {
+                row.Spacing(8);
+                foreach (var item in chunk) row.RelativeItem().Element(x => cell(x, item));
+                for (var i = chunk.Length; i < perRow; i++) row.RelativeItem();
+            });
+    });
+
+    private static void Table(IContainer c, string[] headers, float[] widths, IReadOnlyList<string?[]> rows, int minRows) =>
+        c.Border(0.8f).BorderColor(Line).CornerRadius(6).Table(t =>
+        {
+            t.ColumnsDefinition(cols =>
+            {
+                foreach (var w in widths)
+                    if (w < 0) cols.ConstantColumn(-w); else cols.RelativeColumn(w);
+            });
+            t.Header(h =>
+            {
+                foreach (var head in headers)
+                    h.Cell().Background(Blue).PaddingVertical(7).PaddingHorizontal(8).Text(head).FontSize(7.5f).Bold()
+                        .FontColor(Colors.White).LetterSpacing(0.06f);
+            });
+            var count = Math.Max(rows.Count, minRows);
+            for (var r = 0; r < count; r++)
+            {
+                string bg = r % 2 == 0 ? BlueSoft : "FFFFFF";
+                var values = r < rows.Count ? rows[r] : new string?[headers.Length];
+                for (var col = 0; col < headers.Length; col++)
+                {
+                    var text = col == 0 ? (r + 1).ToString(CultureInfo.InvariantCulture) : values[col] ?? "";
+                    var cell = t.Cell().Background(bg).BorderTop(0.6f).BorderColor("DCE4F2").PaddingVertical(6).PaddingHorizontal(8);
+                    if (col == 0) cell.AlignCenter().Text(text).FontSize(8).Bold().FontColor(Label);
+                    else cell.Text(text).FontSize(8).FontColor(Ink).SemiBold();
+                }
+            }
+        });
+
+    private static string Qty(decimal? q) => q is null ? "" : q.Value.ToString(q.Value % 1 == 0 ? "0" : "0.##", CultureInfo.InvariantCulture);
+
+    // ===== Sections =====
+
+    private static void InfoStrip(IContainer c, Model m) => c.Border(0.8f).BorderColor(Line).CornerRadius(6).Row(row =>
+    {
+        void Cell(RowDescriptor r, string label, string value, bool last = false)
+        {
+            var cell = r.RelativeItem();
+            if (!last) cell = cell.BorderRight(0.8f).BorderColor(Line);
+            cell.PaddingHorizontal(14).PaddingVertical(10).Column(x =>
+            {
+                x.Item().Text(label).FontSize(7.5f).Bold().FontColor(Label).LetterSpacing(0.12f);
+                x.Item().PaddingTop(4).Text(value).FontSize(10).Bold().FontColor(Ink);
+            });
+        }
+        Cell(row, "REPORT NO.", m.Visit.Number);
+        Cell(row, "VISIT DATE", m.Visit.VisitDate.ToString("dd MMM yyyy", CultureInfo.InvariantCulture));
+        Cell(row, "VISITED BY", m.Visit.EngineerName ?? SiteVisitRules.PersonName(m.Visit.CreatedByName) ?? "", last: true);
+    });
+
+    private static void CustomerSection(IContainer c, Model m) => c.Column(col =>
+    {
+        var v = m.Visit;
+        col.Item().Element(x => SectionTitle(x, 1, "Customer Details & Location"));
+        col.Item().PaddingTop(10).Border(0.8f).BorderColor(Line).CornerRadius(6).Padding(16).Column(b =>
+        {
+            b.Spacing(13);
+            b.Item().Row(r => { r.Spacing(24); r.RelativeItem().Element(x => Field(x, "Customer / Company", v.CustomerName)); r.RelativeItem().Element(x => Field(x, "Contact Person", v.ContactPerson)); });
+            b.Item().Row(r => { r.Spacing(24); r.RelativeItem().Element(x => Field(x, "Phone", v.Phone)); r.RelativeItem().Element(x => Field(x, "Email", v.Email)); });
+            b.Item().Element(x => Field(x, "Site Address", v.SiteAddress));
+            var pin = v.MapPin ?? (v.Latitude is double lat && v.Longitude is double lng
+                ? string.Create(CultureInfo.InvariantCulture, $"{lat:0.000000}, {lng:0.000000}") : null);
+            b.Item().Row(r => { r.Spacing(24); r.RelativeItem().Element(x => Field(x, "Building / Floor", v.BuildingFloor)); r.RelativeItem().Element(x => Field(x, "Location / Map Pin", pin)); });
+        });
+    });
+
+    private static void CameraSection(IContainer c, Model m) => c.Column(col =>
+    {
+        var cameras = m.Items("Camera");
+        var areas = m.Visit.Areas.OrderBy(a => a.SortOrder).ThenBy(a => a.CreatedAt).ToList();
+        col.Item().Element(x => SectionTitle(x, 2, "Installed Existing Cameras", "Photo of each camera"));
+
+        var number = 0;
+        var numbers = new Dictionary<Guid, int>();
+        foreach (var area in areas)
+            foreach (var cam in cameras.Where(x => x.AreaId == area.Id)) numbers[cam.Id] = ++number;
+
+        if (cameras.Count == 0)
+            col.Item().PaddingTop(10).Border(0.8f).BorderColor(Line).CornerRadius(6).Padding(14).AlignCenter()
+                .Text("No cameras recorded on this visit.").FontColor(Label);
+
+        foreach (var area in areas)
+        {
+            var onFloor = cameras.Where(x => x.AreaId == area.Id).ToList();
+            if (onFloor.Count == 0) continue;
+            col.Item().PaddingTop(10).EnsureSpace(120).Column(floor => {
+            floor.Item().Row(r =>
+            {
+                r.AutoItem().Background(Navy).CornerRadius(4).PaddingHorizontal(8).PaddingVertical(3)
+                    .Text(area.Name.ToUpperInvariant()).FontSize(8).Bold().FontColor(Colors.White).LetterSpacing(0.08f);
+                r.AutoItem().PaddingLeft(8).AlignMiddle().Text($"{onFloor.Count} camera{(onFloor.Count == 1 ? "" : "s")} · " +
+                    $"{onFloor.Count(x => x.Condition == "Faulty")} faulty").FontSize(7.5f).FontColor(Label);
+            });
+            floor.Item().PaddingTop(6).Element(x => Grid(x, onFloor, 4, (cell, cam) => Card(cell,
+                photo => PhotoBox(photo, m.FirstPhoto(cam), $"CAM {numbers[cam.Id]:00}", Blue, Math.Max(0, m.PhotoCount(cam) - 1), 92),
+                body =>
+                {
+                    body.Item().Element(x => Field(x, "Location", cam.Name));
+                    body.Item().Text("Type").FontSize(7.5f).SemiBold().FontColor(Label);
+                    body.Item().Row(r =>
+                    {
+                        r.AutoItem().Element(x => Check(x, "Dome", cam.Kind == "Dome"));
+                        r.AutoItem().Element(x => Check(x, "Bullet", cam.Kind == "Bullet"));
+                        r.AutoItem().Element(x => Check(x, "PTZ", cam.Kind == "PTZ"));
+                    });
+                    body.Item().Text("Condition").FontSize(7.5f).SemiBold().FontColor(Label);
+                    body.Item().Element(x => Conditions(x, cam.Condition));
+                    if (!string.IsNullOrWhiteSpace(cam.BrandModel))
+                        body.Item().Text($"Model: {cam.BrandModel}").FontSize(7).FontColor(Ink);
+                    if (m.Notes(cam) is { } notes)
+                        body.Item().Background("FFF7EA").Padding(3).Text(notes).FontSize(6.8f).Italic().FontColor("6B4A12");
+                })));
+            });
+        }
+
+        var total = cameras.Count;
+        var faulty = cameras.Count(x => x.Condition == "Faulty");
+        var working = cameras.Count(x => x.Condition is "Good" or "Fair");
+        col.Item().PaddingTop(10).ShowEntire().Border(0.8f).BorderColor(Line).CornerRadius(6).PaddingHorizontal(16).PaddingVertical(12).Row(r =>
+        {
+            r.Spacing(24);
+            r.RelativeItem().Element(x => Field(x, "Total Cameras", total.ToString(CultureInfo.InvariantCulture)));
+            r.RelativeItem().Element(x => Field(x, "Working", working.ToString(CultureInfo.InvariantCulture)));
+            r.RelativeItem().Element(x => Field(x, "Faulty", faulty.ToString(CultureInfo.InvariantCulture)));
+        });
+    });
+
+    private static void EquipmentSection(IContainer c, Model m) => c.Column(col =>
+    {
+        var items = m.Items("Equipment");
+        col.Item().Element(x => SectionTitle(x, 3, "Installed CCTV Items"));
+        var withPhotos = items.Where(i => m.PhotoCount(i) > 0 || i.Condition != null || !string.IsNullOrWhiteSpace(i.Spec)).ToList();
+        if (withPhotos.Count > 0)
+            col.Item().PaddingTop(10).Element(x => Grid(x, withPhotos, 4, (cell, item) => Card(cell,
+                photo => PhotoBox(photo, m.FirstPhoto(item), (item.Name ?? "Item").ToUpperInvariant(), Orange, Math.Max(0, m.PhotoCount(item) - 1), 80),
+                body =>
+                {
+                    body.Item().Element(x => Field(x, item.Kind ?? "Details", item.Spec));
+                    body.Item().Text("Condition").FontSize(7.5f).SemiBold().FontColor(Label);
+                    body.Item().Element(x => Conditions(x, item.Condition));
+                    if (m.Notes(item) is { } notes)
+                        body.Item().Background("FFF7EA").Padding(3).Text(notes).FontSize(6.8f).Italic().FontColor("6B4A12");
+                })));
+        col.Item().PaddingTop(10).Element(x => Table(x,
+            ["#", "ITEM", "BRAND / MODEL", "QTY", "CONDITION", "REMARKS"], [-30, 1.2f, 2f, -50, 1.1f, 1.6f],
+            items.Select(i => new[] { null, i.Name, i.BrandModel, Qty(i.Quantity), i.Condition, i.Remarks }).ToList(), 5));
+    });
+
+    private static void StockSection(IContainer c, Model m) => c.Column(col =>
+    {
+        var items = m.Items("Stock");
+        col.Item().Element(x => SectionTitle(x, 4, "Existing Delivered / Stocked Materials"));
+        var withPhotos = items.Where(i => m.PhotoCount(i) > 0).ToList();
+        if (withPhotos.Count > 0)
+        {
+            var index = 0;
+            var numbered = withPhotos.Select(i => (Item: i, No: ++index)).ToList();
+            col.Item().PaddingTop(10).Element(x => Grid(x, numbered, 4, (cell, s) => Card(cell,
+                photo => PhotoBox(photo, m.FirstPhoto(s.Item), $"STOCK {s.No}", Blue, Math.Max(0, m.PhotoCount(s.Item) - 1), 80),
+                body =>
+                {
+                    body.Item().Element(x => Field(x, "Item", s.Item.Name));
+                    body.Item().Element(x => Field(x, "Qty", Qty(s.Item.Quantity)));
+                })));
+        }
+        col.Item().PaddingTop(10).Element(x => Table(x,
+            ["#", "MATERIAL", "BRAND / MODEL", "QTY", "CONDITION", "STORED AT"], [-30, 1.6f, 1.6f, -50, 1.1f, 1.4f],
+            items.Select(i => new[] { null, i.Name, i.BrandModel, Qty(i.Quantity), i.Condition, i.StoredAt }).ToList(), 4));
+    });
+
+    private static void MaterialSection(IContainer c, Model m) => c.Column(col =>
+    {
+        var items = m.Items("Material");
+        col.Item().Element(x => SectionTitle(x, 5, "Required Materials for DIA"));
+        col.Item().PaddingTop(10).Element(x => Table(x,
+            ["#", "ITEM", "SPECIFICATION", "QTY", "REMARKS"], [-30, 1.6f, 2.2f, -55, 1.6f],
+            items.Select(i => new[] { null, i.Name, i.Spec, Qty(i.Quantity), i.Remarks }).ToList(), 5));
+    });
+
+    private static void ManpowerSection(IContainer c, Model m) => c.Column(col =>
+    {
+        var items = m.Items("Manpower");
+        col.Item().Element(x => SectionTitle(x, 6, "Required Manpower for DIA"));
+        col.Item().PaddingTop(10).Element(x => Table(x,
+            ["#", "ROLE", "PERSONS", "DAYS", "REMARKS"], [-30, 2f, -70, -60, 1.8f],
+            items.Select(i => new[] { null, i.Name, Qty(i.Quantity), Qty(i.Days), i.Remarks }).ToList(), 4));
+    });
+
+    private static void NotesSection(IContainer c, Model m) => c.Column(col =>
+    {
+        var notes = SiteVisitRules.ReadNotes(m.Visit.NotesJson);
+        col.Item().Element(x => SectionTitle(x, 7, "Notes", "Tick when done"));
+        col.Item().PaddingTop(10).Border(0.8f).BorderColor(Line).CornerRadius(6).PaddingHorizontal(16).PaddingVertical(10).Column(b =>
+        {
+            b.Spacing(9);
+            for (var i = 0; i < Math.Max(notes.Count, 4); i++)
+            {
+                var note = i < notes.Count ? notes[i] : null;
+                b.Item().Row(r =>
+                {
+                    var box = r.ConstantItem(11).Height(11).Border(0.9f).BorderColor(note?.Done == true ? Good : "8C9AB3").CornerRadius(2);
+                    if (note?.Done == true) box.Background(Good).Padding(1).Svg(TickSvg);
+                    r.RelativeItem().PaddingLeft(10).BorderBottom(0.8f).BorderColor("A9B9D6").PaddingBottom(1)
+                        .Text(note?.Text ?? " ").FontSize(8.5f).FontColor(Ink);
+                });
+            }
+        });
+    });
+
+    private static void SignOff(IContainer c, Model m) => c.ShowEntire().Row(row =>
+    {
+        row.Spacing(18);
+        void Box(RowDescriptor r, string title, string? name, Image? signature) =>
+            r.RelativeItem().Border(0.8f).BorderColor(Line).CornerRadius(6).Padding(14).Column(b =>
+            {
+                b.Item().Text(title).FontSize(8).ExtraBold().FontColor(Navy).LetterSpacing(0.14f);
+                b.Item().Height(46).AlignBottom().AlignCenter().Element(x =>
+                {
+                    if (signature is not null) x.Image(signature).FitArea();
+                });
+                b.Item().LineHorizontal(1).LineColor(Ink);
+                b.Item().PaddingTop(8).Element(x => Field(x, "Name", name));
+            });
+        Box(row, "ENGINEER / TECHNICIAN", m.Visit.EngineerName, m.Signature("Engineer"));
+        Box(row, "CUSTOMER REPRESENTATIVE", m.Visit.CustomerRepName, m.Signature("Customer"));
+    });
+}
