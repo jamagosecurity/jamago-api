@@ -32,9 +32,12 @@ public sealed record SiteVisitDto(
     string CreatedByName, DateTime CreatedAt, DateTime? UpdatedAt, string? UpdatedByName, DateTime? SubmittedAt,
     IReadOnlyList<SiteVisitAreaDto> Areas, IReadOnlyList<SiteVisitItemDto> Items, bool CanEdit, bool CanManage);
 
+/// <summary>One card in the list. PartsDone counts the seven parts of the form ticked, with the same rules as the
+/// editor's ticks; CoverPhotoId is the first photo taken; CanDelete is the office, or the technician on his own draft.</summary>
 public sealed record SiteVisitBriefDto(
     Guid Id, string Number, string Status, DateOnly VisitDate, string? CustomerName, string? SiteAddress, int Cameras,
-    int Faulty, int Photos, int VoiceNotes, string CreatedByName, DateTime CreatedAt, DateTime? UpdatedAt, DateTime? SubmittedAt);
+    int Faulty, int Photos, int VoiceNotes, string CreatedByName, DateTime CreatedAt, DateTime? UpdatedAt, DateTime? SubmittedAt,
+    Guid? CoverPhotoId, int Floors, int PartsDone, bool CanDelete);
 
 public sealed record SiteVisitFile(Stream Content, string ContentType, string FileName);
 
@@ -172,6 +175,8 @@ public sealed class GetSiteVisitsHandler(IApplicationDbContext db, ICurrentUser 
                 || v.CreatedByName.ToLower().Contains(s));
         }
 
+        var canManage = SiteVisitRules.CanManage(user);
+        var me = user.UserId;
         var rows = await q.OrderByDescending(v => v.CreatedAt).Take(300)
             .Select(v => new SiteVisitBriefDto(
                 v.Id, v.Number, v.Status, v.VisitDate, v.CustomerName, v.SiteAddress,
@@ -179,7 +184,23 @@ public sealed class GetSiteVisitsHandler(IApplicationDbContext db, ICurrentUser 
                 v.Items.Count(i => i.Section == "Camera" && i.Condition == "Faulty"),
                 v.Media.Count(m => m.Kind == "Photo"),
                 v.Media.Count(m => m.Kind == "Voice"),
-                v.CreatedByName, v.CreatedAt, v.UpdatedAt, v.SubmittedAt))
+                v.CreatedByName, v.CreatedAt, v.UpdatedAt, v.SubmittedAt,
+                v.Media.Where(m => m.Kind == "Photo").OrderBy(m => m.CreatedAt).Select(m => (Guid?)m.Id).FirstOrDefault(),
+                v.Areas.Count,
+                // The seven ticks of the editor: customer, cameras, installed items, stock, materials, manpower, sign-off.
+                (!string.IsNullOrEmpty(v.CustomerName) && !string.IsNullOrEmpty(v.SiteAddress)
+                    && (!string.IsNullOrEmpty(v.ContactPerson) || !string.IsNullOrEmpty(v.Phone)) ? 1 : 0)
+                + (v.Items.Any(i => i.Section == "Camera") && v.Items.Where(i => i.Section == "Camera").All(i =>
+                    !string.IsNullOrEmpty(i.Kind) && !string.IsNullOrEmpty(i.Condition)
+                    && v.Media.Any(m => m.ItemId == i.Id && m.Kind == "Photo")) ? 1 : 0)
+                + (v.Items.Any(i => i.Section == "Equipment")
+                    && v.Items.Where(i => i.Section == "Equipment").All(i => !string.IsNullOrEmpty(i.Condition)) ? 1 : 0)
+                + (v.Items.Any(i => i.Section == "Stock")
+                    && v.Items.Where(i => i.Section == "Stock").All(i => !string.IsNullOrEmpty(i.Name) && i.Quantity != null) ? 1 : 0)
+                + (v.Items.Any(i => i.Section == "Material" && i.Quantity > 0) ? 1 : 0)
+                + (v.Items.Any(i => i.Section == "Manpower" && i.Quantity > 0 && i.Days > 0) ? 1 : 0)
+                + (!string.IsNullOrEmpty(v.EngineerName) && v.Media.Any(m => m.Kind == "Signature" && m.Role == "Engineer") ? 1 : 0),
+                canManage || (v.CreatedById == me && v.Status == SiteVisitRules.Draft)))
             .ToListAsync(ct);
         return ApiResult<IReadOnlyList<SiteVisitBriefDto>>.Success(rows);
     }
