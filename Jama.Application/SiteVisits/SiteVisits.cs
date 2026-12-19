@@ -62,8 +62,8 @@ public static class SiteVisitRules
     public static bool CanUse(ICurrentUser user) =>
         CanManage(user) || user.Role == Roles.Technician || user.Has(Permissions.SiteVisitWork);
 
-    /// <summary>The office sees every report; everyone else only their own.</summary>
-    public static bool CanSee(ICurrentUser user, SiteVisit visit) => CanManage(user) || visit.CreatedById == user.UserId;
+    /// <summary>Everyone who works on site visits sees every report. Editing stays with the owner (draft) and the office.</summary>
+    public static bool CanSee(ICurrentUser user, SiteVisit visit) => CanUse(user);
 
     /// <summary>The technician edits his report until he submits it; the office can always correct one.</summary>
     public static bool CanEdit(ICurrentUser user, SiteVisit visit) =>
@@ -163,7 +163,7 @@ public sealed class GetSiteVisitsHandler(IApplicationDbContext db, ICurrentUser 
     {
         if (!SiteVisitRules.CanUse(user)) return ApiResult<IReadOnlyList<SiteVisitBriefDto>>.Failure("Not available.");
         var q = db.SiteVisits.AsNoTracking();
-        if (r.MineOnly || !SiteVisitRules.CanManage(user)) q = q.Where(v => v.CreatedById == user.UserId);
+        if (r.MineOnly) q = q.Where(v => v.CreatedById == user.UserId);
         if (SiteVisitRules.Pick(r.Status, [SiteVisitRules.Draft, SiteVisitRules.Submitted]) is { } status) q = q.Where(v => v.Status == status);
         if (!string.IsNullOrWhiteSpace(r.Search))
         {
@@ -358,6 +358,8 @@ public sealed class DeleteSiteVisitHandler(IApplicationDbContext db, ICurrentUse
         var v = await SiteVisitRules.LoadAsync(db, r.Id, ct);
         if (v is null || !SiteVisitRules.CanSee(user, v)) return ApiResult<bool>.Failure("Site visit not found.");
         // A technician may throw away his own unfinished draft; anything submitted is the office's to delete.
+        if (!SiteVisitRules.CanManage(user) && v.CreatedById != user.UserId)
+            return ApiResult<bool>.Failure("Only the technician who made this report, or the office, can delete it.");
         if (!SiteVisitRules.CanManage(user) && v.Status != SiteVisitRules.Draft)
             return ApiResult<bool>.Failure("A submitted report can only be deleted by the office.");
         var keys = v.Media.Select(m => m.StorageKey).ToList();
