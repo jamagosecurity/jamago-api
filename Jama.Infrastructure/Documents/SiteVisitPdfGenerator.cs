@@ -78,7 +78,12 @@ internal sealed class SiteVisitPdfGenerator(IFileStorage storage) : ISiteVisitPd
                 if (model.Shows("manpower")) col.Item().EnsureSpace(90).Element(c => ManpowerSection(c, model));
                 if (model.Shows("notes")) col.Item().EnsureSpace(90).Element(c => NotesSection(c, model));
                 if (model.Shows("fieldnotes")) col.Item().EnsureSpace(90).Element(c => FieldNotesSection(c, model));
-                if (model.HasSignOff) col.Item().Element(c => SignOff(c, model));
+                if (model.Shows("sign"))
+                    col.Item().ShowEntire().Column(sign =>
+                    {
+                        sign.Item().Element(c => SectionTitle(c, model.Num("sign"), "Sign-off", "Engineer and customer"));
+                        sign.Item().PaddingTop(10).Element(c => SignOff(c, model));
+                    });
                 if (model.Shows("photos"))
                 {
                     col.Item().PageBreak();
@@ -154,6 +159,7 @@ internal sealed class SiteVisitPdfGenerator(IFileStorage storage) : ISiteVisitPd
                 ("manpower", FilledItems("Manpower").Count > 0),
                 ("notes", SiteVisitRules.ReadNotes(v.NotesJson).Any(n => !string.IsNullOrWhiteSpace(n.Text))),
                 ("fieldnotes", v.Items.Any(HasFieldNotes)),
+                ("sign", HasSignOff),
                 ("photos", v.Items.Any(i => Photos(i).Count > 0)),
             };
             var n = 0;
@@ -473,9 +479,9 @@ internal sealed class SiteVisitPdfGenerator(IFileStorage storage) : ISiteVisitPd
         });
 
         // The same count floor by floor, as a site engineer would tally it on the form.
-        if (areas.Count > 1 && total > 0)
+        if (areas.Count(a => cameras.Any(x => x.AreaId == a.Id)) > 1)
         {
-            var rows = areas.Select(a =>
+            var rows = areas.Where(a => cameras.Any(x => x.AreaId == a.Id)).Select(a =>
             {
                 var on = cameras.Where(x => x.AreaId == a.Id).ToList();
                 return new string?[] { null, a.Name, on.Count.ToString(CultureInfo.InvariantCulture),
