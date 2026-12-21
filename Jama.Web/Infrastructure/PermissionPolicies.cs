@@ -80,9 +80,10 @@ public static class PermissionPolicies
         builder.AddPolicy(AuthorizationPolicies.SiteVisitRead, policy => policy
             .RequireAuthenticatedUser()
             .RequireAssertion(context => context.User.IsInRole(Roles.Staff) || CanWorkOnSiteVisits(context.User)));
+        // Every staff member may start and fill in their own site visits (2026-12-21).
         builder.AddPolicy(AuthorizationPolicies.SiteVisitAccess, policy => policy
             .RequireAuthenticatedUser()
-            .RequireAssertion(context => CanWorkOnSiteVisits(context.User)));
+            .RequireAssertion(context => context.User.IsInRole(Roles.Staff) || CanWorkOnSiteVisits(context.User)));
 
         // Same shape, for drawings: either grant is enough to open one.
         builder.AddPolicy(AuthorizationPolicies.DrawingRead, policy => policy

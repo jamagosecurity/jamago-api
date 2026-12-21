@@ -60,9 +60,9 @@ public static class SiteVisitRules
         user.Role == Roles.Admin || user.IsSuperAdmin || user.Has(Permissions.SiteVisitManage);
 
     public static bool CanWork(ICurrentUser user) =>
-        CanManage(user) || user.Role == Roles.Technician || user.Has(Permissions.SiteVisitWork);
+        CanManage(user) || user.Role == Roles.Technician || user.Role == Roles.Staff || user.Has(Permissions.SiteVisitWork);
 
-    public static bool CanRead(ICurrentUser user) => user.Role == Roles.Staff || CanWork(user);
+    public static bool CanRead(ICurrentUser user) => CanWork(user);
 
     /// <summary>The technician edits his report until he submits it; the office can always correct one.</summary>
     public static bool CanEdit(ICurrentUser user, SiteVisit visit) =>
