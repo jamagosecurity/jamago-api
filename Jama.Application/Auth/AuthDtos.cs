@@ -30,4 +30,6 @@ public record UserSummaryDto(
     /// <summary>0 when there is no profile picture; otherwise changes whenever the picture does.</summary>
     long PhotoVersion = 0,
     /// <summary>The person's own contact number, if they have added one.</summary>
-    string? Phone = null);
+    string? Phone = null,
+    /// <summary>The company mailbox that is this person's own; their Mail screen shows that one.</summary>
+    string? MailboxKey = null);

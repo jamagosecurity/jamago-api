@@ -12,13 +12,14 @@ namespace Jama.Application.Mail.Queries;
 public sealed record GetMailMessagesQuery(string? Account, string? Folder, string? Search, int Page = 1, int PageSize = 50, bool UnreadOnly = false)
     : IRequest<ApiResult<MailPageDto>>;
 
-public sealed class GetMailMessagesQueryHandler(IApplicationDbContext context, IOptions<MailSettings> options)
+public sealed class GetMailMessagesQueryHandler(IApplicationDbContext context, IOptions<MailSettings> options, ICurrentUser user)
     : IRequestHandler<GetMailMessagesQuery, ApiResult<MailPageDto>>
 {
     public async Task<ApiResult<MailPageDto>> Handle(GetMailMessagesQuery r, CancellationToken ct)
     {
         // Only mailboxes still in the settings: a mailbox taken off the list disappears with its mail.
-        var keys = options.Value.Accounts.Select(a => a.Key).ToList();
+        var readable = await MailAccess.ReadableAsync(context, user, ct);
+        var keys = options.Value.Accounts.Select(a => a.Key).Where(k => readable is null || readable.Contains(k)).ToList();
         var q = context.MailMessages.AsNoTracking().Where(m => keys.Contains(m.AccountKey));
         if (!string.IsNullOrWhiteSpace(r.Account)) q = q.Where(m => m.AccountKey == r.Account);
         if (!string.IsNullOrWhiteSpace(r.Folder)) q = q.Where(m => m.Folder == r.Folder);
@@ -45,13 +46,15 @@ public sealed class GetMailMessagesQueryHandler(IApplicationDbContext context, I
 
 public sealed record GetMailMessageQuery(Guid Id) : IRequest<ApiResult<MailDetailDto>>;
 
-public sealed class GetMailMessageQueryHandler(IApplicationDbContext context)
+public sealed class GetMailMessageQueryHandler(IApplicationDbContext context, ICurrentUser user)
     : IRequestHandler<GetMailMessageQuery, ApiResult<MailDetailDto>>
 {
     public async Task<ApiResult<MailDetailDto>> Handle(GetMailMessageQuery r, CancellationToken ct)
     {
         var m = await context.MailMessages.AsNoTracking().FirstOrDefaultAsync(x => x.Id == r.Id, ct);
         if (m is null) return ApiResult<MailDetailDto>.Failure("Message not found.");
+        var readable = await MailAccess.ReadableAsync(context, user, ct);
+        if (readable is not null && !readable.Contains(m.AccountKey)) return ApiResult<MailDetailDto>.Failure("Message not found.");
         return ApiResult<MailDetailDto>.Success(new MailDetailDto(m.Id, m.AccountKey, m.AccountAddress, m.Folder,
             m.FromName, m.FromAddress, m.ToAddresses, m.Subject, m.SentAt, m.BodyText, m.BodyHtml,
             m.HasAttachments, m.AttachmentNames, m.IsRead));
@@ -61,7 +64,7 @@ public sealed class GetMailMessageQueryHandler(IApplicationDbContext context)
 /// <summary>One row per configured mailbox, so the page can show tabs, counts and which one is failing.</summary>
 public sealed record GetMailAccountsQuery : IRequest<ApiResult<IReadOnlyList<MailAccountDto>>>;
 
-public sealed class GetMailAccountsQueryHandler(IApplicationDbContext context, IOptions<MailSettings> options)
+public sealed class GetMailAccountsQueryHandler(IApplicationDbContext context, IOptions<MailSettings> options, ICurrentUser user)
     : IRequestHandler<GetMailAccountsQuery, ApiResult<IReadOnlyList<MailAccountDto>>>
 {
     public async Task<ApiResult<IReadOnlyList<MailAccountDto>>> Handle(GetMailAccountsQuery r, CancellationToken ct)
@@ -72,13 +75,14 @@ public sealed class GetMailAccountsQueryHandler(IApplicationDbContext context, I
             .ToListAsync(ct);
         var states = await context.MailAccountStates.AsNoTracking().ToListAsync(ct);
 
+        var readable = await MailAccess.ReadableAsync(context, user, ct);
         var cards = new Dictionary<string, (string Name, string Title, string Mobile)>();
         foreach (var a in options.Value.Accounts) cards[a.Key] = await EmailSignature.ResolveAsync(context, a, ct);
 
         var archive = options.Value.Accounts.FirstOrDefault(a =>
             string.Equals(a.Key, options.Value.ArchiveKey, StringComparison.OrdinalIgnoreCase) && a.IsConfigured);
 
-        var list = options.Value.Accounts.Select(a =>
+        var list = options.Value.Accounts.Where(a => readable is null || readable.Contains(a.Key)).Select(a =>
         {
             var mine = states.Where(s => s.AccountKey == a.Key).ToList();
             return new MailAccountDto(

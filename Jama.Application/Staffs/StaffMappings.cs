@@ -39,5 +39,6 @@ internal static class StaffMappings
             entity.Account?.Id,
             entity.Account?.Designation,
             Profiles.ProfileRules.PhotoVersion(entity.Account),
-            entity.Account?.Phone);
+            entity.Account?.Phone,
+            entity.Account?.MailboxKey);
 }

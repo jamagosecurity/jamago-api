@@ -56,6 +56,10 @@ namespace Jama.Infrastructure.Data.Migrations
                     b.Property<bool>("IsActive")
                         .HasColumnType("boolean");
 
+                    b.Property<string>("MailboxKey")
+                        .HasMaxLength(60)
+                        .HasColumnType("character varying(60)");
+
                     b.Property<DateTime?>("NotificationsSeenAt")
                         .HasColumnType("timestamp with time zone");
 

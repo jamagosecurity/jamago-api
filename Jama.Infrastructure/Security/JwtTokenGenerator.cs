@@ -61,6 +61,7 @@ public class JwtTokenGenerator(
                 adminSeed.Value.IsSuperAdmin(user.Email),
                 user.Designation,
                 Jama.Application.Profiles.ProfileRules.PhotoVersion(user),
-                user.Phone));
+                user.Phone,
+                user.MailboxKey));
     }
 }

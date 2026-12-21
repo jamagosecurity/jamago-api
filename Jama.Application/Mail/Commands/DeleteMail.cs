@@ -8,13 +8,14 @@ namespace Jama.Application.Mail.Commands;
 
 /// <summary>
 /// Deletes messages: gone from the list at once, and moved to the mailbox's Trash on the mail server in the background,
-/// so they can still be restored from webmail. Administrators only (checked at the endpoint).
+/// so they can still be restored from webmail. Administrators anywhere; a staff member only in their own mailbox.
 /// </summary>
 public sealed record DeleteMailCommand(IReadOnlyList<Guid> Ids) : IRequest<ApiResult<int>>;
 
 public sealed class DeleteMailCommandHandler(
     IApplicationDbContext context,
     IMailFlagWriter server,
+    ICurrentUser user,
     IBackgroundWork background,
     ILogger<DeleteMailCommandHandler> logger) : IRequestHandler<DeleteMailCommand, ApiResult<int>>
 {
@@ -25,6 +26,9 @@ public sealed class DeleteMailCommandHandler(
 
         var messages = await context.MailMessages.Where(m => ids.Contains(m.Id)).ToListAsync(cancellationToken);
         if (messages.Count == 0) return ApiResult<int>.Failure("Message not found.");
+        foreach (var key in messages.Select(m => m.AccountKey).Distinct())
+            if (!await MailAccess.CanUseAsync(context, user, key, cancellationToken))
+                return ApiResult<int>.Failure("You can only delete mail in your own mailbox.");
 
         var moves = messages.Select(m => (
             Key: string.IsNullOrEmpty(m.SourceKey) ? m.AccountKey : m.SourceKey,

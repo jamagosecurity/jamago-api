@@ -5,6 +5,8 @@ using Jama.Application.Common;
 using Jama.Domain.Entities;
 using Jama.Application.Staffs;
 using MediatR;
+using Jama.Application.Options;
+using Microsoft.Extensions.Options;
 using Microsoft.EntityFrameworkCore;
 
 namespace Jama.Application.Staffs.Commands.CreateStaff;
@@ -25,6 +27,9 @@ public record CreateStaffCommand : IRequest<TypedResult<string>>
 
     /// <summary>Explicit grants. When omitted, department defaults are applied.</summary>
     public IReadOnlyList<string>? Permissions { get; init; }
+
+    /// <summary>The company mailbox that is this person's own (a key from the Mail settings), or empty for none.</summary>
+    public string? MailboxKey { get; init; }
 }
 
 public class CreateStaffCommandHandler : IRequestHandler<CreateStaffCommand, TypedResult<string>>
@@ -32,18 +37,25 @@ public class CreateStaffCommandHandler : IRequestHandler<CreateStaffCommand, Typ
     private readonly IApplicationDbContext _context;
     private readonly IPasswordHasher _passwordHasher;
 
-    public CreateStaffCommandHandler(IApplicationDbContext context, IPasswordHasher passwordHasher)
+    private readonly MailSettings? _mail;
+
+    public CreateStaffCommandHandler(IApplicationDbContext context, IPasswordHasher passwordHasher, IOptions<MailSettings>? mail = null)
     {
         _context = context;
         _passwordHasher = passwordHasher;
+        _mail = mail?.Value;
     }
 
     public async Task<TypedResult<string>> Handle(CreateStaffCommand request, CancellationToken cancellationToken)
     {
+        var mailbox = StaffMailbox.Resolve(request.MailboxKey, _mail, out var mailboxError);
+        if (mailboxError is not null) return TypedResult<string>.Failure(mailboxError);
+
         var fullName = request.FullName!.Trim();
         var email = request.Email!.Trim().ToLowerInvariant();
         var account = new AdminUser
         {
+            MailboxKey = mailbox,
             Id = Guid.CreateVersion7(),
             Email = email,
             FullName = fullName,

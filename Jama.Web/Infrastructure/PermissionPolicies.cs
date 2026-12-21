@@ -61,6 +61,11 @@ public static class PermissionPolicies
                 || context.User.HasClaim(PermissionClaims.Type, Permissions.CameraManage)
                 || context.User.HasClaim(PermissionClaims.Type, Permissions.ProjectInventoryManage)));
 
+        builder.AddPolicy(AuthorizationPolicies.MailAccess, policy => policy
+            .RequireAuthenticatedUser()
+            .RequireAssertion(context =>
+                context.User.IsInRole(Roles.Admin) || context.User.IsInRole(Roles.Staff)));
+
         // Every office account reads the contract register and opens created contracts.
         builder.AddPolicy(AuthorizationPolicies.ContractRead, policy => policy
             .RequireAuthenticatedUser()

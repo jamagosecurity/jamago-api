@@ -11,7 +11,7 @@ using Microsoft.Extensions.Options;
 namespace Jama.Application.Mail.Commands;
 
 /// <summary>Send a new message, a reply or a forward from one of the company mailboxes.
-/// Administrators only (checked at the endpoint); every send is written to the send log.</summary>
+/// Administrators from any mailbox; a staff member only from their own. Every send is written to the send log.</summary>
 public sealed record SendMailCommand(
     string? AccountKey,
     IReadOnlyList<string>? To,
@@ -90,6 +90,8 @@ public sealed class SendMailCommandHandler(
             string.Equals(a.Key, request.AccountKey, StringComparison.OrdinalIgnoreCase));
         if (account is null || !account.IsConfigured)
             return ApiResult<MailSentDto>.Failure("That mailbox is not set up for sending.");
+        if (!await MailAccess.CanUseAsync(context, actor, account.Key, cancellationToken))
+            return ApiResult<MailSentDto>.Failure("You can only send from your own mailbox.");
 
         string? inReplyTo = null;
         if (request.ReplyToMessageId is { } replyId)

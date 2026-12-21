@@ -3,22 +3,22 @@ using Jama.Application.Mail.Commands;
 using Jama.Application.Mail.Queries;
 using Jama.Web.Infrastructure;
 using MediatR;
-using AppRoles = Jama.Application.Common.Roles;
 
 namespace Jama.Web.Endpoints;
 
-/// <summary>Company mail. Reading takes mail.read (admins hold it); sending stays administrators only.</summary>
+/// <summary>Company mail. Administrators and mail.read holders read every mailbox; other staff use the mailbox set on
+/// their profile. Who may read, send and delete where is checked in the handlers (MailAccess).</summary>
 public sealed class Mail : EndpointGroupBase
 {
     public override void Map(WebApplication app)
     {
         app.MapGroup(this)
-            .MapGet(GetMessages, "messages", permission: Permissions.MailRead)
-            .MapGet(GetMessage, "messages/{id:guid}", permission: Permissions.MailRead)
-            .MapGet(GetAccounts, "accounts", permission: Permissions.MailRead)
-            .MapPost(SetRead, "messages/{id:guid}/read", permission: Permissions.MailRead)
-            .MapPost(Send, "send", AppRoles.Admin)
-            .MapPost(Delete, "messages/delete", AppRoles.Admin);
+            .MapGet(GetMessages, "messages", permission: AuthorizationPolicies.MailAccess)
+            .MapGet(GetMessage, "messages/{id:guid}", permission: AuthorizationPolicies.MailAccess)
+            .MapGet(GetAccounts, "accounts", permission: AuthorizationPolicies.MailAccess)
+            .MapPost(SetRead, "messages/{id:guid}/read", permission: AuthorizationPolicies.MailAccess)
+            .MapPost(Send, "send", permission: AuthorizationPolicies.MailAccess)
+            .MapPost(Delete, "messages/delete", permission: AuthorizationPolicies.MailAccess);
     }
 
     public async Task<IResult> GetMessages(ISender sender, CancellationToken ct,

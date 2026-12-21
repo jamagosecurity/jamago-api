@@ -13,6 +13,7 @@ public sealed record SetMailReadCommand(Guid Id, bool Read) : IRequest<ApiResult
 public sealed class SetMailReadCommandHandler(
     IApplicationDbContext context,
     IMailFlagWriter flags,
+    ICurrentUser user,
     IBackgroundWork background,
     ILogger<SetMailReadCommandHandler> logger) : IRequestHandler<SetMailReadCommand, ApiResult<bool>>
 {
@@ -20,6 +21,8 @@ public sealed class SetMailReadCommandHandler(
     {
         var message = await context.MailMessages.FirstOrDefaultAsync(m => m.Id == request.Id, cancellationToken);
         if (message is null) return ApiResult<bool>.Failure("Message not found.");
+        var readable = await MailAccess.ReadableAsync(context, user, cancellationToken);
+        if (readable is not null && !readable.Contains(message.AccountKey)) return ApiResult<bool>.Failure("Message not found.");
         if (message.IsRead == request.Read) return ApiResult<bool>.Success(request.Read);
 
         message.IsRead = request.Read;

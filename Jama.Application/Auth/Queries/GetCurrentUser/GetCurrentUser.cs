@@ -56,6 +56,7 @@ public class GetCurrentUserQueryHandler : IRequestHandler<GetCurrentUserQuery, T
                 _adminSeed.IsSuperAdmin(user.Email),
                 user.Designation,
                 Profiles.ProfileRules.PhotoVersion(user),
-                user.Phone));
+                user.Phone,
+                user.MailboxKey));
     }
 }

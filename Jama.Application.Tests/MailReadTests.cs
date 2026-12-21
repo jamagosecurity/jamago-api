@@ -9,6 +9,15 @@ namespace Jama.Application.Tests;
 /// <summary>Read / unread: set here at once, and passed to the mail server so every mail app agrees.</summary>
 public class MailReadTests
 {
+    private sealed class TestAdmin : ICurrentUser
+    {
+        public Guid UserId { get; } = Guid.NewGuid();
+        public string DisplayName => "Admin";
+        public string Role => Jama.Application.Common.Roles.Admin;
+        public bool Has(string permission) => true;
+        public bool IsSuperAdmin => true;
+    }
+
     private sealed class FakeFlags : IMailFlagWriter
     {
         public List<(string Key, long Uid, bool Seen)> Calls { get; } = [];
@@ -40,7 +49,7 @@ public class MailReadTests
         context.MailMessages.Add(message);
         await context.SaveChangesAsync();
         var flags = new FakeFlags();
-        var handler = new SetMailReadCommandHandler(context, flags, new InlineWork(),
+        var handler = new SetMailReadCommandHandler(context, flags, new TestAdmin(), new InlineWork(),
             Microsoft.Extensions.Logging.Abstractions.NullLogger<SetMailReadCommandHandler>.Instance);
 
         Assert.True((await handler.Handle(new SetMailReadCommand(message.Id, true), default)).Succeeded);
@@ -65,7 +74,7 @@ public class MailReadTests
         await context.SaveChangesAsync();
         var flags = new FakeFlags();
 
-        await new SetMailReadCommandHandler(context, flags, new InlineWork(),
+        await new SetMailReadCommandHandler(context, flags, new TestAdmin(), new InlineWork(),
             Microsoft.Extensions.Logging.Abstractions.NullLogger<SetMailReadCommandHandler>.Instance)
             .Handle(new SetMailReadCommand(message.Id, true), default);
 
@@ -84,7 +93,7 @@ public class MailReadTests
         await context.SaveChangesAsync();
         var flags = new FakeFlags();
 
-        var r = await new Jama.Application.Mail.Commands.DeleteMailCommandHandler(context, flags, new InlineWork(),
+        var r = await new Jama.Application.Mail.Commands.DeleteMailCommandHandler(context, flags, new TestAdmin(), new InlineWork(),
             Microsoft.Extensions.Logging.Abstractions.NullLogger<Jama.Application.Mail.Commands.DeleteMailCommandHandler>.Instance)
             .Handle(new Jama.Application.Mail.Commands.DeleteMailCommand([inbox.Id, justSent.Id]), default);
 

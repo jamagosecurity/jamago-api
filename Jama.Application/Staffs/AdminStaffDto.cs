@@ -19,4 +19,6 @@ public record AdminStaffDto(
     Guid? AccountId = null,
     string? Designation = null,
     long PhotoVersion = 0,
-    string? Phone = null);
+    string? Phone = null,
+    /// <summary>The company mailbox that is this person's own, if any.</summary>
+    string? MailboxKey = null);

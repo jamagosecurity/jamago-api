@@ -6,6 +6,8 @@ using Jama.Application.Common.Models;
 using Jama.Domain.Entities;
 using Jama.Application.Staffs;
 using MediatR;
+using Jama.Application.Options;
+using Microsoft.Extensions.Options;
 using Microsoft.EntityFrameworkCore;
 
 namespace Jama.Application.Staffs.Commands.UpdateStaff;
@@ -26,6 +28,9 @@ public record UpdateStaffCommand : IRequest<TypedResult<string>>
     /// never silently lock them out.
     /// </summary>
     public bool CanSignIn { get; init; } = true;
+
+    /// <summary>The company mailbox that is this person's own (a key from the Mail settings), or empty for none.</summary>
+    public string? MailboxKey { get; init; }
 }
 
 public class UpdateStaffCommandHandler : IRequestHandler<UpdateStaffCommand, TypedResult<string>>
@@ -33,10 +38,13 @@ public class UpdateStaffCommandHandler : IRequestHandler<UpdateStaffCommand, Typ
     private readonly IApplicationDbContext _context;
     private readonly IPasswordHasher _passwordHasher;
 
-    public UpdateStaffCommandHandler(IApplicationDbContext context, IPasswordHasher passwordHasher)
+    private readonly MailSettings? _mail;
+
+    public UpdateStaffCommandHandler(IApplicationDbContext context, IPasswordHasher passwordHasher, IOptions<MailSettings>? mail = null)
     {
         _context = context;
         _passwordHasher = passwordHasher;
+        _mail = mail?.Value;
     }
 
     public async Task<TypedResult<string>> Handle(UpdateStaffCommand request, CancellationToken cancellationToken)
@@ -49,6 +57,9 @@ public class UpdateStaffCommandHandler : IRequestHandler<UpdateStaffCommand, Typ
         {
             return TypedResult<string>.Failure("Staff member not found.");
         }
+
+        var mailbox = StaffMailbox.Resolve(request.MailboxKey, _mail, out var mailboxError);
+        if (mailboxError is not null) return TypedResult<string>.Failure(mailboxError);
 
         var fullName = request.FullName!.Trim();
         var email = request.Email!.Trim().ToLowerInvariant();
@@ -90,6 +101,8 @@ public class UpdateStaffCommandHandler : IRequestHandler<UpdateStaffCommand, Typ
 
             entity.Account.Role = request.Department.ToAuthRole();
         }
+
+        entity.Account.MailboxKey = mailbox;
 
         entity.FullName = fullName;
         entity.Department = request.Department?.ToDisplayName();

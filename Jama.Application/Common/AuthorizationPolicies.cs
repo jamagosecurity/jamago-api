@@ -59,4 +59,8 @@ public static class AuthorizationPolicies
 
     /// <summary>Working on reports requires a technician, an administrator or a site visit grant.</summary>
     public const string SiteVisitAccess = "sitevisit.access";
+
+    /// <summary>Company mail: any office account may ask; which mailboxes each person reaches is decided per request
+    /// (administrators and mail.read holders: all; everyone else: their own mailbox from their profile).</summary>
+    public const string MailAccess = "mail.access";
 }
