@@ -62,6 +62,6 @@ public class JwtTokenGenerator(
                 user.Designation,
                 Jama.Application.Profiles.ProfileRules.PhotoVersion(user),
                 user.Phone,
-                user.MailboxKey));
+                Jama.Application.Mail.MailAccess.Split(user.MailboxKeys)));
     }
 }

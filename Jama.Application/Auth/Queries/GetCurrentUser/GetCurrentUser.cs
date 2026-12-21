@@ -57,6 +57,6 @@ public class GetCurrentUserQueryHandler : IRequestHandler<GetCurrentUserQuery, T
                 user.Designation,
                 Profiles.ProfileRules.PhotoVersion(user),
                 user.Phone,
-                user.MailboxKey));
+                Mail.MailAccess.Split(user.MailboxKeys)));
     }
 }

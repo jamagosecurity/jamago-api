@@ -29,8 +29,8 @@ public record UpdateStaffCommand : IRequest<TypedResult<string>>
     /// </summary>
     public bool CanSignIn { get; init; } = true;
 
-    /// <summary>The company mailbox that is this person's own (a key from the Mail settings), or empty for none.</summary>
-    public string? MailboxKey { get; init; }
+    /// <summary>The company mailboxes this person uses (keys from the Mail settings); empty for none.</summary>
+    public IReadOnlyList<string>? MailboxKeys { get; init; }
 }
 
 public class UpdateStaffCommandHandler : IRequestHandler<UpdateStaffCommand, TypedResult<string>>
@@ -58,7 +58,7 @@ public class UpdateStaffCommandHandler : IRequestHandler<UpdateStaffCommand, Typ
             return TypedResult<string>.Failure("Staff member not found.");
         }
 
-        var mailbox = StaffMailbox.Resolve(request.MailboxKey, _mail, out var mailboxError);
+        var mailbox = StaffMailbox.Resolve(request.MailboxKeys, _mail, out var mailboxError);
         if (mailboxError is not null) return TypedResult<string>.Failure(mailboxError);
 
         var fullName = request.FullName!.Trim();
@@ -102,7 +102,7 @@ public class UpdateStaffCommandHandler : IRequestHandler<UpdateStaffCommand, Typ
             entity.Account.Role = request.Department.ToAuthRole();
         }
 
-        entity.Account.MailboxKey = mailbox;
+        entity.Account.MailboxKeys = mailbox;
 
         entity.FullName = fullName;
         entity.Department = request.Department?.ToDisplayName();

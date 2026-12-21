@@ -5,33 +5,24 @@ using Microsoft.EntityFrameworkCore;
 namespace Jama.Application.Mail;
 
 /// <summary>
-/// Who reaches which company mailbox. Administrators (the super admin included) and mail.read holders see every
-/// mailbox; any other staff member reaches only the mailbox set as theirs on their profile.
+/// Who reaches which company mailbox. Administrators (the super admin included) see and use every mailbox; any other
+/// staff member reaches only the mailboxes an administrator ticked on their profile — reading, sending and deleting.
 /// </summary>
 public static class MailAccess
 {
-    public static bool SeesAll(ICurrentUser user) =>
-        user.Role == Roles.Admin || user.IsSuperAdmin || user.Has(Permissions.MailRead);
+    public static bool SeesAll(ICurrentUser user) => user.Role == Roles.Admin || user.IsSuperAdmin;
 
-    /// <summary>Sending and deleting in any mailbox: administrators only.</summary>
-    public static bool ManagesAll(ICurrentUser user) => user.Role == Roles.Admin || user.IsSuperAdmin;
+    public static IReadOnlyList<string> Split(string? keys) =>
+        string.IsNullOrWhiteSpace(keys) ? [] : keys.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
 
-    public static Task<string?> OwnMailboxAsync(IApplicationDbContext context, ICurrentUser user, CancellationToken ct) =>
-        context.AdminUsers.AsNoTracking().Where(u => u.Id == user.UserId).Select(u => u.MailboxKey).FirstOrDefaultAsync(ct);
+    public static async Task<IReadOnlyList<string>> OwnMailboxesAsync(IApplicationDbContext context, ICurrentUser user, CancellationToken ct) =>
+        Split(await context.AdminUsers.AsNoTracking().Where(u => u.Id == user.UserId).Select(u => u.MailboxKeys).FirstOrDefaultAsync(ct));
 
     /// <summary>The mailbox keys this person may read, or null for all of them.</summary>
-    public static async Task<HashSet<string>?> ReadableAsync(IApplicationDbContext context, ICurrentUser user, CancellationToken ct)
-    {
-        if (SeesAll(user)) return null;
-        var own = await OwnMailboxAsync(context, user, ct);
-        return string.IsNullOrWhiteSpace(own) ? [] : new HashSet<string>([own], StringComparer.OrdinalIgnoreCase);
-    }
+    public static async Task<HashSet<string>?> ReadableAsync(IApplicationDbContext context, ICurrentUser user, CancellationToken ct) =>
+        SeesAll(user) ? null : new HashSet<string>(await OwnMailboxesAsync(context, user, ct), StringComparer.OrdinalIgnoreCase);
 
     /// <summary>Whether this person may send from, or delete in, the given mailbox.</summary>
-    public static async Task<bool> CanUseAsync(IApplicationDbContext context, ICurrentUser user, string? accountKey, CancellationToken ct)
-    {
-        if (ManagesAll(user)) return true;
-        var own = await OwnMailboxAsync(context, user, ct);
-        return !string.IsNullOrWhiteSpace(own) && string.Equals(own, accountKey, StringComparison.OrdinalIgnoreCase);
-    }
+    public static async Task<bool> CanUseAsync(IApplicationDbContext context, ICurrentUser user, string? accountKey, CancellationToken ct) =>
+        SeesAll(user) || (await OwnMailboxesAsync(context, user, ct)).Contains(accountKey ?? "", StringComparer.OrdinalIgnoreCase);
 }

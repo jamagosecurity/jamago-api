@@ -28,8 +28,8 @@ public record CreateStaffCommand : IRequest<TypedResult<string>>
     /// <summary>Explicit grants. When omitted, department defaults are applied.</summary>
     public IReadOnlyList<string>? Permissions { get; init; }
 
-    /// <summary>The company mailbox that is this person's own (a key from the Mail settings), or empty for none.</summary>
-    public string? MailboxKey { get; init; }
+    /// <summary>The company mailboxes this person uses (keys from the Mail settings); empty for none.</summary>
+    public IReadOnlyList<string>? MailboxKeys { get; init; }
 }
 
 public class CreateStaffCommandHandler : IRequestHandler<CreateStaffCommand, TypedResult<string>>
@@ -48,14 +48,14 @@ public class CreateStaffCommandHandler : IRequestHandler<CreateStaffCommand, Typ
 
     public async Task<TypedResult<string>> Handle(CreateStaffCommand request, CancellationToken cancellationToken)
     {
-        var mailbox = StaffMailbox.Resolve(request.MailboxKey, _mail, out var mailboxError);
+        var mailbox = StaffMailbox.Resolve(request.MailboxKeys, _mail, out var mailboxError);
         if (mailboxError is not null) return TypedResult<string>.Failure(mailboxError);
 
         var fullName = request.FullName!.Trim();
         var email = request.Email!.Trim().ToLowerInvariant();
         var account = new AdminUser
         {
-            MailboxKey = mailbox,
+            MailboxKeys = mailbox,
             Id = Guid.CreateVersion7(),
             Email = email,
             FullName = fullName,

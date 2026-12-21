@@ -13,8 +13,8 @@ using Npgsql.EntityFrameworkCore.PostgreSQL.Metadata;
 namespace Jama.Infrastructure.Data.Migrations
 {
     [DbContext(typeof(ApplicationDbContext))]
-    [Migration("20261221141722_AddAdminUserMailboxKey")]
-    partial class AddAdminUserMailboxKey
+    [Migration("20261221142818_AddAdminUserMailboxKeys")]
+    partial class AddAdminUserMailboxKeys
     {
         /// <inheritdoc />
         protected override void BuildTargetModel(ModelBuilder modelBuilder)
@@ -59,9 +59,9 @@ namespace Jama.Infrastructure.Data.Migrations
                     b.Property<bool>("IsActive")
                         .HasColumnType("boolean");
 
-                    b.Property<string>("MailboxKey")
-                        .HasMaxLength(60)
-                        .HasColumnType("character varying(60)");
+                    b.Property<string>("MailboxKeys")
+                        .HasMaxLength(1000)
+                        .HasColumnType("character varying(1000)");
 
                     b.Property<DateTime?>("NotificationsSeenAt")
                         .HasColumnType("timestamp with time zone");

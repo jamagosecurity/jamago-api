@@ -31,5 +31,5 @@ public record UserSummaryDto(
     long PhotoVersion = 0,
     /// <summary>The person's own contact number, if they have added one.</summary>
     string? Phone = null,
-    /// <summary>The company mailbox that is this person's own; their Mail screen shows that one.</summary>
-    string? MailboxKey = null);
+    /// <summary>The company mailboxes this person uses; their Mail screen shows those.</summary>
+    IReadOnlyList<string>? MailboxKeys = null);

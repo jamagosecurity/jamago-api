@@ -26,7 +26,7 @@ public class AdminUserConfiguration : IEntityTypeConfiguration<AdminUser>
             .IsRequired();
 
         builder.Property(x => x.Designation).HasMaxLength(100);
-        builder.Property(x => x.MailboxKey).HasMaxLength(60);
+        builder.Property(x => x.MailboxKeys).HasMaxLength(1000);
         builder.Property(x => x.Phone).HasMaxLength(30);
         builder.Property(x => x.PasswordResetTokenHash).HasMaxLength(64);
         builder.Property(x => x.PhotoKey).HasMaxLength(300);

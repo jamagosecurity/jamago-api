@@ -2,20 +2,22 @@ using Jama.Application.Options;
 
 namespace Jama.Application.Staffs;
 
-/// <summary>Checks the company mailbox chosen on a staff profile against the mailboxes in the Mail settings.</summary>
+/// <summary>Checks the company mailboxes chosen on a staff profile against the mailboxes in the Mail settings.</summary>
 internal static class StaffMailbox
 {
-    public static string? Resolve(string? key, MailSettings? settings, out string? error)
+    /// <summary>The chosen keys as stored (comma-separated, in settings order), or null for none.</summary>
+    public static string? Resolve(IReadOnlyList<string>? keys, MailSettings? settings, out string? error)
     {
         error = null;
-        var wanted = key?.Trim();
-        if (string.IsNullOrEmpty(wanted)) return null;
-        var match = settings?.Accounts.FirstOrDefault(a => string.Equals(a.Key, wanted, StringComparison.OrdinalIgnoreCase));
-        if (match is null)
+        var wanted = (keys ?? []).Select(k => k?.Trim()).Where(k => !string.IsNullOrEmpty(k)).ToList();
+        if (wanted.Count == 0) return null;
+        var accounts = settings?.Accounts ?? [];
+        var unknown = wanted.FirstOrDefault(k => !accounts.Any(a => string.Equals(a.Key, k, StringComparison.OrdinalIgnoreCase)));
+        if (unknown is not null)
         {
-            error = "That company mailbox does not exist.";
+            error = $"The company mailbox \"{unknown}\" does not exist.";
             return null;
         }
-        return match.Key;
+        return string.Join(',', accounts.Where(a => wanted.Contains(a.Key, StringComparer.OrdinalIgnoreCase)).Select(a => a.Key));
     }
 }

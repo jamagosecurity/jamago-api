@@ -23,24 +23,26 @@ public class MailAccessTests
         new(new DbContextOptionsBuilder<ApplicationDbContext>().UseInMemoryDatabase(Guid.NewGuid().ToString()).Options);
 
     [Fact]
-    public async Task Admin_and_mail_read_see_every_mailbox()
+    public async Task Only_admins_see_every_mailbox()
     {
         using var db = Db();
         Assert.Null(await MailAccess.ReadableAsync(db, new User(Guid.NewGuid(), Roles.Admin, true), default));
-        Assert.Null(await MailAccess.ReadableAsync(db, new User(Guid.NewGuid(), Roles.Staff, false, Permissions.MailRead), default));
+        // mail.read alone no longer opens every mailbox: it is the ticked mailboxes that count.
+        Assert.Empty((await MailAccess.ReadableAsync(db, new User(Guid.NewGuid(), Roles.Staff, false, Permissions.MailRead), default))!);
     }
 
     [Fact]
-    public async Task Staff_reach_only_their_own_mailbox()
+    public async Task Staff_reach_only_the_mailboxes_ticked_for_them()
     {
         using var db = Db();
         var id = Guid.NewGuid();
-        db.AdminUsers.Add(new AdminUser { Id = id, Email = "k@example.com", FullName = "Khemaies", Role = Roles.Staff, MailboxKey = "khemaies" });
+        db.AdminUsers.Add(new AdminUser { Id = id, Email = "k@example.com", FullName = "Khemaies", Role = Roles.Staff, MailboxKeys = "khemaies,support" });
         db.AdminUsers.Add(new AdminUser { Id = Guid.NewGuid(), Email = "n@example.com", FullName = "None", Role = Roles.Staff });
         await db.SaveChangesAsync();
         var k = new User(id, Roles.Staff);
 
-        Assert.Equal(["khemaies"], await MailAccess.ReadableAsync(db, k, default));
+        Assert.Equal(new HashSet<string>(["khemaies", "support"]), await MailAccess.ReadableAsync(db, k, default));
+        Assert.True(await MailAccess.CanUseAsync(db, k, "support", default));
         Assert.True(await MailAccess.CanUseAsync(db, k, "KHEMAIES", default));
         Assert.False(await MailAccess.CanUseAsync(db, k, "info", default));
 

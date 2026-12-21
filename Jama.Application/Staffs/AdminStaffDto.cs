@@ -20,5 +20,5 @@ public record AdminStaffDto(
     string? Designation = null,
     long PhotoVersion = 0,
     string? Phone = null,
-    /// <summary>The company mailbox that is this person's own, if any.</summary>
-    string? MailboxKey = null);
+    /// <summary>The company mailboxes this person uses.</summary>
+    IReadOnlyList<string>? MailboxKeys = null);

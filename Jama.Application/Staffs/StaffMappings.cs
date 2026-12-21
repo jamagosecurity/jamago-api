@@ -40,5 +40,5 @@ internal static class StaffMappings
             entity.Account?.Designation,
             Profiles.ProfileRules.PhotoVersion(entity.Account),
             entity.Account?.Phone,
-            entity.Account?.MailboxKey);
+            Mail.MailAccess.Split(entity.Account?.MailboxKeys));
 }

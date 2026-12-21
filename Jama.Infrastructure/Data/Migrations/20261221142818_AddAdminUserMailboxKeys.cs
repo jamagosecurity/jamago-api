@@ -5,16 +5,16 @@
 namespace Jama.Infrastructure.Data.Migrations
 {
     /// <inheritdoc />
-    public partial class AddAdminUserMailboxKey : Migration
+    public partial class AddAdminUserMailboxKeys : Migration
     {
         /// <inheritdoc />
         protected override void Up(MigrationBuilder migrationBuilder)
         {
             migrationBuilder.AddColumn<string>(
-                name: "MailboxKey",
+                name: "MailboxKeys",
                 table: "AdminUsers",
-                type: "character varying(60)",
-                maxLength: 60,
+                type: "character varying(1000)",
+                maxLength: 1000,
                 nullable: true);
         }
 
@@ -22,7 +22,7 @@ namespace Jama.Infrastructure.Data.Migrations
         protected override void Down(MigrationBuilder migrationBuilder)
         {
             migrationBuilder.DropColumn(
-                name: "MailboxKey",
+                name: "MailboxKeys",
                 table: "AdminUsers");
         }
     }

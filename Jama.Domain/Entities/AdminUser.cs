@@ -26,9 +26,9 @@ public class AdminUser : BaseEntity
     /// <summary>The person's own job title ("Senior Technician"), written by them. Shown beside their name.</summary>
     public string? Designation { get; set; }
 
-    /// <summary>The company mailbox that is this person's own (a key from the Mail settings). They read, send and
-    /// delete in that one mailbox; mail.read holders and administrators see every mailbox.</summary>
-    public string? MailboxKey { get; set; }
+    /// <summary>The company mailboxes this person uses (keys from the Mail settings, comma-separated), chosen by an
+    /// administrator. They read, send and delete in those only; administrators see every mailbox.</summary>
+    public string? MailboxKeys { get; set; }
 
     /// <summary>The number colleagues can reach them on, written by them (or an administrator).</summary>
     public string? Phone { get; set; }
