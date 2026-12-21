@@ -404,7 +404,8 @@ public sealed class SaveSiteVisitAreaHandler(IApplicationDbContext db, ICurrentU
                 CreatedAt = clock.GetUtcNow().UtcDateTime,
             };
             db.SiteVisitAreas.Add(area);
-            v.Areas.Add(area);
+            // Adding to the tracked set already puts it in v.Areas; adding it by hand too listed it twice in the reply.
+            if (!v.Areas.Contains(area)) v.Areas.Add(area);
         }
         SiteVisitRules.Touch(v, user, clock);
         await db.SaveChangesAsync(ct);
@@ -488,7 +489,7 @@ public sealed class SaveSiteVisitItemHandler(IApplicationDbContext db, ICurrentU
                 SortOrder = v.Items.Count == 0 ? 10 : v.Items.Max(i => i.SortOrder) + 10, CreatedAt = now,
             };
             db.SiteVisitItems.Add(item);
-            v.Items.Add(item);
+            if (!v.Items.Contains(item)) v.Items.Add(item); // same as floors: never listed twice
         }
 
         if (item.Section == "Camera")
