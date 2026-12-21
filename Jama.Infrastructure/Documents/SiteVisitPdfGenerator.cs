@@ -5,6 +5,7 @@ using Jama.Domain.Entities;
 using QuestPDF.Fluent;
 using QuestPDF.Helpers;
 using QuestPDF.Infrastructure;
+using SixLabors.ImageSharp.Processing;
 
 namespace Jama.Infrastructure.Documents;
 
@@ -34,6 +35,8 @@ internal sealed class SiteVisitPdfGenerator(IFileStorage storage) : ISiteVisitPd
     {
         // Photos and signatures, read once. One that cannot be decoded is left out rather than failing the report.
         var images = new Dictionary<Guid, Image>();
+        // Square, centre-cropped copies for the photo pages (3 x 3 per page).
+        var squares = new Dictionary<Guid, Image>();
         foreach (var m in visit.Media.Where(m => m.Kind is "Photo" or "Signature"))
         {
             await using var stream = await storage.OpenReadAsync(m.StorageKey, ct);
@@ -42,9 +45,14 @@ internal sealed class SiteVisitPdfGenerator(IFileStorage storage) : ISiteVisitPd
             await stream.CopyToAsync(buffer, ct);
             try { images[m.Id] = Image.FromBinaryData(buffer.ToArray()); }
             catch (Exception) { /* unreadable image: the box shows "No photo" */ }
+            if (m.Kind == "Photo" && images.ContainsKey(m.Id))
+            {
+                try { squares[m.Id] = Image.FromBinaryData(SquareJpeg(buffer.ToArray())); }
+                catch (Exception) { /* falls back to the whole photo, fitted */ }
+            }
         }
 
-        var model = new Model(visit, images);
+        var model = new Model(visit, images, squares);
         return Document.Create(doc => doc.Page(page =>
         {
             page.Size(PageSizes.A4);
@@ -100,10 +108,25 @@ internal sealed class SiteVisitPdfGenerator(IFileStorage storage) : ISiteVisitPd
         })).GeneratePdf();
     }
 
-    private sealed class Model(SiteVisit v, Dictionary<Guid, Image> images)
+    /// <summary>Centre crop to a square, turned upright, 900 px, JPEG — so every tile on the photo pages is the same size.</summary>
+    private static byte[] SquareJpeg(byte[] data)
+    {
+        using var img = SixLabors.ImageSharp.Image.Load(data);
+        img.Mutate(x => x.AutoOrient());
+        var side = Math.Min(img.Width, img.Height);
+        img.Mutate(x => x
+            .Crop(new SixLabors.ImageSharp.Rectangle((img.Width - side) / 2, (img.Height - side) / 2, side, side))
+            .Resize(Math.Min(side, 900), Math.Min(side, 900)));
+        using var outStream = new MemoryStream();
+        img.Save(outStream, new SixLabors.ImageSharp.Formats.Jpeg.JpegEncoder { Quality = 82 });
+        return outStream.ToArray();
+    }
+
+    private sealed class Model(SiteVisit v, Dictionary<Guid, Image> images, Dictionary<Guid, Image> squares)
     {
         public SiteVisit Visit { get; } = v;
         public Dictionary<Guid, Image> Images { get; } = images;
+        public Dictionary<Guid, Image> Squares { get; } = squares;
         public List<SiteVisitItem> Items(string section) =>
             Visit.Items.Where(i => i.Section == section).OrderBy(i => i.SortOrder).ThenBy(i => i.CreatedAt).ToList();
         public Image? FirstPhoto(SiteVisitItem item) =>
@@ -547,27 +570,38 @@ internal sealed class SiteVisitPdfGenerator(IFileStorage storage) : ISiteVisitPd
                 var photos = m.Photos(i);
                 return photos.Select((p, k) => (Item: i, p.Media, p.Image, No: k + 1, Of: photos.Count));
             }).ToList();
+        // Nine to a page: three rows of three square photos, a fresh page after every nine.
         col.Item().PaddingTop(10).Column(g =>
         {
             g.Spacing(10);
-            foreach (var pair in shots.Chunk(2))
-                g.Item().ShowEntire().Row(row =>
-                {
-                    row.Spacing(10);
-                    foreach (var s in pair)
-                        row.RelativeItem().Border(0.8f).BorderColor(Line).CornerRadius(6).Column(card =>
-                        {
-                            card.Item().Height(200).Background(BlueSoft).AlignCenter().AlignMiddle().Image(s.Image).FitArea();
-                            card.Item().BorderTop(0.8f).BorderColor(Line).PaddingHorizontal(8).PaddingVertical(6).Row(cap =>
+            var pages = shots.Chunk(9).ToList();
+            for (var p = 0; p < pages.Count; p++)
+            {
+                if (p > 0) g.Item().PageBreak();
+                foreach (var trio in pages[p].Chunk(3))
+                    g.Item().ShowEntire().Row(row =>
+                    {
+                        row.Spacing(10);
+                        foreach (var s in trio)
+                            row.RelativeItem().Border(0.8f).BorderColor(Line).CornerRadius(6).Column(card =>
                             {
-                                cap.AutoItem().Background(s.Item.Section == "Camera" ? Blue : Orange).CornerRadius(3).PaddingHorizontal(5).PaddingVertical(1)
-                                    .Text(m.Refs.GetValueOrDefault(s.Item.Id, "")).FontSize(7).Bold().FontColor(Colors.White);
-                                cap.RelativeItem().PaddingLeft(6).Text(m.Where(s.Item)).FontSize(8).SemiBold().FontColor(Ink);
-                                cap.AutoItem().Text($"{s.No}/{s.Of} · {s.Media.CreatedAt.AddHours(3):dd MMM, HH:mm}").FontSize(7).FontColor(Label);
+                                var square = m.Squares.GetValueOrDefault(s.Media.Id);
+                                card.Item().AspectRatio(1).Background(BlueSoft).AlignCenter().AlignMiddle()
+                                    .Image(square ?? s.Image).FitArea();
+                                card.Item().BorderTop(0.8f).BorderColor(Line).PaddingHorizontal(6).PaddingVertical(5).Column(cap =>
+                                {
+                                    cap.Item().Row(r =>
+                                    {
+                                        r.AutoItem().Background(s.Item.Section == "Camera" ? Blue : Orange).CornerRadius(3).PaddingHorizontal(4).PaddingVertical(1)
+                                            .Text(m.Refs.GetValueOrDefault(s.Item.Id, "")).FontSize(6.5f).Bold().FontColor(Colors.White);
+                                        r.RelativeItem().PaddingLeft(5).Text(m.Where(s.Item)).FontSize(7.5f).SemiBold().FontColor(Ink).ClampLines(1);
+                                    });
+                                    cap.Item().PaddingTop(2).Text($"{s.No}/{s.Of} · {s.Media.CreatedAt.AddHours(3):dd MMM, HH:mm}").FontSize(6.5f).FontColor(Label);
+                                });
                             });
-                        });
-                    if (pair.Length == 1) row.RelativeItem();
-                });
+                        for (var k = trio.Length; k < 3; k++) row.RelativeItem();
+                    });
+            }
         });
     });
 
