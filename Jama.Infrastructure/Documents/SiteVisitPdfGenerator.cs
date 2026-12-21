@@ -624,6 +624,54 @@ internal sealed class SiteVisitPdfGenerator(IFileStorage storage) : ISiteVisitPd
             });
         });
 
+    /// <summary>
+    /// A camera, the same tile as the Photo Record so 9 fit on a page: the square photo, then its label and place,
+    /// then type · condition · model on one small line. The camera's notes are printed in full under Field notes.
+    /// </summary>
+    private static void CameraTile(IContainer c, Model m, SiteVisitItem cam) =>
+        c.Border(0.8f).BorderColor(Line).CornerRadius(6).Column(card =>
+        {
+            var photo = m.FirstPhoto(cam);
+            card.Item().AspectRatio(1).Background(BlueSoft).AlignCenter().AlignMiddle().Element(x =>
+            {
+                if (photo is not null) x.Image(photo).FitArea();
+                else x.Column(n =>
+                {
+                    n.Item().AlignCenter().Width(22).Height(22).Svg(CameraSvg);
+                    n.Item().AlignCenter().Text("No photo").FontSize(7).FontColor("9FB0CF");
+                });
+            });
+            card.Item().BorderTop(0.8f).BorderColor(Line).PaddingHorizontal(6).PaddingVertical(5).Column(cap =>
+            {
+                cap.Item().Row(r =>
+                {
+                    r.AutoItem().Background(Blue).CornerRadius(3).PaddingHorizontal(4).PaddingVertical(1)
+                        .Text(m.Refs.GetValueOrDefault(cam.Id, "")).FontSize(6.5f).Bold().FontColor(Colors.White);
+                    r.RelativeItem().PaddingLeft(5).Text(m.Where(cam)).FontSize(7.5f).SemiBold().FontColor(Ink).ClampLines(1);
+                    var extra = m.PhotoCount(cam) - 1;
+                    if (extra > 0) r.AutoItem().PaddingLeft(4).AlignMiddle().Text($"+{extra}").FontSize(6.5f).FontColor(Label);
+                });
+                cap.Item().PaddingTop(2).Text(t =>
+                {
+                    t.DefaultTextStyle(x => x.FontSize(6.5f).FontColor(Label));
+                    t.ClampLines(1);
+                    var parts = 0;
+                    if (!string.IsNullOrWhiteSpace(cam.Kind)) { t.Span(cam.Kind.Trim()).SemiBold().FontColor(Ink); parts++; }
+                    if (!string.IsNullOrWhiteSpace(cam.Condition))
+                    {
+                        if (parts++ > 0) t.Span(" · ");
+                        t.Span(cam.Condition.Trim()).Bold().FontColor(ConditionColor(cam.Condition));
+                    }
+                    if (!string.IsNullOrWhiteSpace(cam.BrandModel))
+                    {
+                        if (parts++ > 0) t.Span(" · ");
+                        t.Span(cam.BrandModel.Trim());
+                    }
+                    if (parts == 0) t.Span(" ");
+                });
+            });
+        });
+
     private static void Card(IContainer c, Action<IContainer> photo, Action<ColumnDescriptor> body) =>
         c.Border(0.8f).BorderColor(Line).CornerRadius(6).Column(col =>
         {
@@ -707,23 +755,7 @@ internal sealed class SiteVisitPdfGenerator(IFileStorage storage) : ISiteVisitPd
                 r.AutoItem().PaddingLeft(8).AlignMiddle().Text($"{onFloor.Count} camera{(onFloor.Count == 1 ? "" : "s")} · " +
                     $"{onFloor.Count(x => x.Condition == "Faulty")} faulty").FontSize(7.5f).FontColor(Label);
             });
-            floor.Item().PaddingTop(6).Element(x => Grid(x, onFloor, 3, (cell, cam) => Card(cell,
-                photo => PhotoBox(photo, m.FirstPhoto(cam), m.Refs[cam.Id], Blue, Math.Max(0, m.PhotoCount(cam) - 1), m.Where(cam)),
-                body =>
-                {
-                    // Only what was chosen: no empty lines or unticked boxes.
-                    if (!string.IsNullOrWhiteSpace(cam.Kind) || !string.IsNullOrWhiteSpace(cam.Condition))
-                        body.Item().Row(r =>
-                        {
-                            r.Spacing(4);
-                            if (!string.IsNullOrWhiteSpace(cam.Kind)) r.AutoItem().Element(x => Pill(x, cam.Kind.ToUpperInvariant(), Blue));
-                            if (!string.IsNullOrWhiteSpace(cam.Condition)) r.AutoItem().Element(x => Pill(x, cam.Condition.ToUpperInvariant(), ConditionColor(cam.Condition)));
-                        });
-                    if (!string.IsNullOrWhiteSpace(cam.BrandModel))
-                        body.Item().Text($"Model: {cam.BrandModel}").FontSize(7).FontColor(Ink);
-                    if (m.ShortNote(cam) is { } notes)
-                        body.Item().Element(x => NoteBox(x, notes));
-                })));
+            floor.Item().PaddingTop(6).Element(x => Grid(x, onFloor, 3, (cell, cam) => CameraTile(cell, m, cam)));
             });
         }
 
