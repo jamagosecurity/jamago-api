@@ -22,7 +22,9 @@ public sealed record CameraSummaryDto(
     int LowStockCount,
     /// <summary>Retail value of everything held: rate x quantity, summed. Lines
     /// with no rate contribute nothing rather than blocking the total.</summary>
-    decimal StockValue);
+    decimal StockValue,
+    /// <summary>Items per category (enum name), for the system tiles on the project inventory page.</summary>
+    IReadOnlyDictionary<string, int>? CategoryCounts = null);
 
 public sealed record GetCameraSummaryQuery(InventoryCatalogue Catalogue = InventoryCatalogue.Moi) : IRequest<ApiResult<CameraSummaryDto>>;
 
@@ -53,12 +55,19 @@ public sealed class GetCameraSummaryQueryHandler(IApplicationDbContext context)
         var stockValue = await cameras
             .SumAsync(x => (decimal?)((x.Rate ?? 0m) * x.Quantity), cancellationToken) ?? 0m;
 
+        var categoryCounts = (await cameras
+                .GroupBy(x => x.Category)
+                .Select(g => new { g.Key, Count = g.Count() })
+                .ToListAsync(cancellationToken))
+            .ToDictionary(x => x.Key.ToString(), x => x.Count);
+
         return ApiResult<CameraSummaryDto>.Success(
             new CameraSummaryDto(
                 totalLines,
                 totalUnits,
                 brandCount,
                 lowStockCount,
-                Math.Round(stockValue, 2, MidpointRounding.AwayFromZero)));
+                Math.Round(stockValue, 2, MidpointRounding.AwayFromZero),
+                categoryCounts));
     }
 }

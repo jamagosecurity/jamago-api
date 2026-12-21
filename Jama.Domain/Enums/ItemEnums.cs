@@ -58,6 +58,12 @@ public enum ProductCategory
     SmartHome,
     Telephone,
 
+    /// <summary>Further villa and project systems, added 2026-12-21 when the project
+    /// inventory was organised by system. Non-MOI &amp; Villa inventory only.</summary>
+    GateBarrier,
+    FireAlarm,
+    IntrusionAlarm,
+
     /// <summary>Labour rather than hardware — installation, commissioning, an
     /// annual maintenance contract. Quoted as a line like anything else, but
     /// never sized: the storage calculator reads only the camera categories, so

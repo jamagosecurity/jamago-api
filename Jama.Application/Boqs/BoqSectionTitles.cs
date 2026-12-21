@@ -41,6 +41,17 @@ public static class BoqSectionTitles
     /// work to install it after, which is the order the trade quotes in.</summary>
     public const string Service = "Service";
 
+    /// <summary>Non-MOI &amp; Villa headings, named by system (2026-12-21). The MOI panel keeps
+    /// the names above; the older project names stay accepted so saved quotations still open.</summary>
+    public const string MainNetworking = "Main Networking System";
+    public const string DoorAccessControl = "Door Open & Access Control System";
+    public const string IntercomTelephone = "Intercom & Telephone System";
+    public const string TvSystem = "TV System";
+    public const string SmartHomeAutomation = "Smart Home Automation System";
+    public const string GateBarrier = "Gate & Barrier Automation System";
+    public const string FireAlarm = "Fire Alarm System";
+    public const string IntrusionAlarm = "Intrusion Alarm System";
+
     /// <summary>In the order they should appear on the document.</summary>
     public static readonly IReadOnlyList<string> All =
     [
@@ -51,15 +62,23 @@ public static class BoqSectionTitles
         VmsServer,
         Monitors,
         Switches,
+        MainNetworking,
         RackUps,
         Kpoi,
         Anpr,
         PassiveComponents,
         AccessControl,
+        DoorAccessControl,
+        IntercomTelephone,
         SoundSystem,
         TvSatellite,
         SmartHome,
         TelephonePbx,
+        TvSystem,
+        SmartHomeAutomation,
+        GateBarrier,
+        FireAlarm,
+        IntrusionAlarm,
         Service,
     ];
 
