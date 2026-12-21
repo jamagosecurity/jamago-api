@@ -174,7 +174,7 @@ internal sealed class SiteVisitPdfGenerator(IFileStorage storage) : ISiteVisitPd
             Visit.Items.Where(i => i.Section == section).OrderBy(i => i.SortOrder).ThenBy(i => i.CreatedAt).ToList();
         public Image? FirstPhoto(SiteVisitItem item) =>
             Visit.Media.Where(m => m.ItemId == item.Id && m.Kind == "Photo").OrderBy(m => m.CreatedAt)
-                .Select(m => Images.GetValueOrDefault(m.Id)).FirstOrDefault(i => i is not null);
+                .Select(m => Squares.GetValueOrDefault(m.Id) ?? Images.GetValueOrDefault(m.Id)).FirstOrDefault(i => i is not null);
         public int PhotoCount(SiteVisitItem item) => Visit.Media.Count(m => m.ItemId == item.Id && m.Kind == "Photo");
         public List<(SiteVisitMedia Media, Image Image)> Photos(SiteVisitItem item) =>
             Visit.Media.Where(m => m.ItemId == item.Id && m.Kind == "Photo").OrderBy(m => m.CreatedAt)
@@ -221,7 +221,7 @@ internal sealed class SiteVisitPdfGenerator(IFileStorage storage) : ISiteVisitPd
             !string.IsNullOrWhiteSpace(item.Notes) || Voices(item).Count > 0;
         public Image? Signature(string role) =>
             Visit.Media.Where(m => m.Kind == "Signature" && m.Role == role).OrderByDescending(m => m.CreatedAt)
-                .Select(m => Images.GetValueOrDefault(m.Id)).FirstOrDefault(i => i is not null);
+                .Select(m => Squares.GetValueOrDefault(m.Id) ?? Images.GetValueOrDefault(m.Id)).FirstOrDefault(i => i is not null);
     }
 
     // ===== Headers =====
@@ -313,11 +313,11 @@ internal sealed class SiteVisitPdfGenerator(IFileStorage storage) : ISiteVisitPd
     private static void Pill(IContainer c, string text, string color) =>
         c.Background(color).CornerRadius(7).PaddingHorizontal(7).PaddingVertical(2).Text(text).FontSize(7).Bold().FontColor(Colors.White);
 
-    /// <summary>The photo, clean — nothing written on it; its label and photo count sit on a line just under it.</summary>
-    private static void PhotoBox(IContainer c, Image? photo, string pill, string pillColor, int extra, float height) =>
+    /// <summary>Same tile as the Photo Record: square photo, clean, then label + title on the line under it.</summary>
+    private static void PhotoBox(IContainer c, Image? photo, string pill, string pillColor, int extra, string? title = null) =>
         c.Column(col =>
         {
-            col.Item().Height(height).Background(BlueSoft).AlignCenter().AlignMiddle().Element(x =>
+            col.Item().AspectRatio(1).Background(BlueSoft).AlignCenter().AlignMiddle().Element(x =>
             {
                 if (photo is not null) x.Image(photo).FitArea();
                 else x.Column(n =>
@@ -328,7 +328,10 @@ internal sealed class SiteVisitPdfGenerator(IFileStorage storage) : ISiteVisitPd
             });
             col.Item().PaddingHorizontal(6).PaddingTop(5).Row(r =>
             {
-                r.AutoItem().Element(x => Pill(x, pill, pillColor));
+                r.AutoItem().Background(pillColor).CornerRadius(3).PaddingHorizontal(4).PaddingVertical(1)
+                    .Text(pill).FontSize(6.5f).Bold().FontColor(Colors.White);
+                if (!string.IsNullOrWhiteSpace(title))
+                    r.RelativeItem().PaddingLeft(5).AlignMiddle().Text(title.Trim()).FontSize(7.5f).SemiBold().FontColor(Ink).ClampLines(1);
                 if (extra > 0) r.RelativeItem().AlignRight().AlignMiddle().Text($"+{extra} photos").FontSize(6.5f).FontColor(Label);
             });
         });
@@ -457,13 +460,11 @@ internal sealed class SiteVisitPdfGenerator(IFileStorage storage) : ISiteVisitPd
                 r.AutoItem().PaddingLeft(8).AlignMiddle().Text($"{onFloor.Count} camera{(onFloor.Count == 1 ? "" : "s")} · " +
                     $"{onFloor.Count(x => x.Condition == "Faulty")} faulty").FontSize(7.5f).FontColor(Label);
             });
-            floor.Item().PaddingTop(6).Element(x => Grid(x, onFloor, 4, (cell, cam) => Card(cell,
-                photo => PhotoBox(photo, m.FirstPhoto(cam), m.Refs[cam.Id], Blue, Math.Max(0, m.PhotoCount(cam) - 1), 92),
+            floor.Item().PaddingTop(6).Element(x => Grid(x, onFloor, 3, (cell, cam) => Card(cell,
+                photo => PhotoBox(photo, m.FirstPhoto(cam), m.Refs[cam.Id], Blue, Math.Max(0, m.PhotoCount(cam) - 1), m.Where(cam)),
                 body =>
                 {
                     // Only what was chosen: no empty lines or unticked boxes.
-                    if (!string.IsNullOrWhiteSpace(cam.Name))
-                        body.Item().Text(cam.Name.Trim()).FontSize(8).SemiBold().FontColor(Ink);
                     if (!string.IsNullOrWhiteSpace(cam.Kind) || !string.IsNullOrWhiteSpace(cam.Condition))
                         body.Item().Row(r =>
                         {
@@ -517,8 +518,8 @@ internal sealed class SiteVisitPdfGenerator(IFileStorage storage) : ISiteVisitPd
         col.Item().Element(x => SectionTitle(x, m.Num("equipment"), "Installed CCTV Items"));
         var withPhotos = items.Where(i => m.PhotoCount(i) > 0 || i.Condition != null || !string.IsNullOrWhiteSpace(i.Spec)).ToList();
         if (withPhotos.Count > 0)
-            col.Item().PaddingTop(10).Element(x => Grid(x, withPhotos, 4, (cell, item) => Card(cell,
-                photo => PhotoBox(photo, m.FirstPhoto(item), (item.Name ?? "Item").ToUpperInvariant(), Orange, Math.Max(0, m.PhotoCount(item) - 1), 80),
+            col.Item().PaddingTop(10).Element(x => Grid(x, withPhotos, 3, (cell, item) => Card(cell,
+                photo => PhotoBox(photo, m.FirstPhoto(item), (item.Name ?? "Item").ToUpperInvariant(), Orange, Math.Max(0, m.PhotoCount(item) - 1), item.BrandModel),
                 body =>
                 {
                     if (!string.IsNullOrWhiteSpace(item.Spec))
@@ -542,11 +543,10 @@ internal sealed class SiteVisitPdfGenerator(IFileStorage storage) : ISiteVisitPd
         {
             var index = 0;
             var numbered = withPhotos.Select(i => (Item: i, No: ++index)).ToList();
-            col.Item().PaddingTop(10).Element(x => Grid(x, numbered, 4, (cell, s) => Card(cell,
-                photo => PhotoBox(photo, m.FirstPhoto(s.Item), $"STOCK {s.No}", Blue, Math.Max(0, m.PhotoCount(s.Item) - 1), 80),
+            col.Item().PaddingTop(10).Element(x => Grid(x, numbered, 3, (cell, s) => Card(cell,
+                photo => PhotoBox(photo, m.FirstPhoto(s.Item), $"STOCK {s.No}", Blue, Math.Max(0, m.PhotoCount(s.Item) - 1), s.Item.Name),
                 body =>
                 {
-                    if (!string.IsNullOrWhiteSpace(s.Item.Name)) body.Item().Element(x => Field(x, "Item", s.Item.Name));
                     if (s.Item.Quantity is not null) body.Item().Element(x => Field(x, "Qty", Qty(s.Item.Quantity)));
                 })));
         }
