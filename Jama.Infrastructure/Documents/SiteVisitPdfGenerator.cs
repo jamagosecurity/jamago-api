@@ -37,101 +37,166 @@ internal sealed class SiteVisitPdfGenerator(IFileStorage storage) : ISiteVisitPd
         var images = new Dictionary<Guid, Image>();
         // Square, centre-cropped copies for the photo pages (3 x 3 per page).
         var squares = new Dictionary<Guid, Image>();
+        // The cover shows the first photo of the first cameras (then of the other items), cropped to fit its boxes.
+        var candidates = CoverCandidates(visit);
+        var coverRaw = new Dictionary<Guid, byte[]>();
         foreach (var m in visit.Media.Where(m => m.Kind is "Photo" or "Signature"))
         {
             await using var stream = await storage.OpenReadAsync(m.StorageKey, ct);
             if (stream is null) continue;
             using var buffer = new MemoryStream();
             await stream.CopyToAsync(buffer, ct);
-            try { images[m.Id] = Image.FromBinaryData(buffer.ToArray()); }
+            var bytes = buffer.ToArray();
+            try { images[m.Id] = Image.FromBinaryData(bytes); }
             catch (Exception) { /* unreadable image: the box shows "No photo" */ }
             if (m.Kind == "Photo" && images.ContainsKey(m.Id))
             {
-                try { squares[m.Id] = Image.FromBinaryData(SquareJpeg(buffer.ToArray())); }
+                try { squares[m.Id] = Image.FromBinaryData(SquareJpeg(bytes)); }
                 catch (Exception) { /* falls back to the whole photo, fitted */ }
+                if (candidates.Contains(m.Id)) coverRaw[m.Id] = bytes;
             }
         }
 
-        var model = new Model(visit, images, squares);
-        return Document.Create(doc => doc.Page(page =>
+        var cover = CropCoverPhotos(candidates.Where(coverRaw.ContainsKey).Take(3).Select(id => coverRaw[id]).ToList());
+        var model = new Model(visit, images, squares, cover);
+        return Document.Create(doc =>
         {
-            page.Size(PageSizes.A4);
-            page.Margin(0);
-            page.PageColor(Colors.White);
-            page.DefaultTextStyle(x => x.FontSize(8.5f).FontColor(Ink).FontFamily(DocumentFonts.Body));
-            page.Header().Column(h =>
+            // Page 1: the cover — the title, the site in photos, the client and the company.
+            doc.Page(page =>
             {
-                h.Item().ShowOnce().Element(c => CoverHeader(c, model));
-                h.Item().SkipOnce().Element(c => RunningHeader(c, model));
+                page.Size(PageSizes.A4);
+                page.Margin(0);
+                page.PageColor(Colors.White);
+                page.DefaultTextStyle(x => x.FontSize(8.5f).FontColor(Ink).FontFamily(DocumentFonts.Body));
+                page.Content().Element(c => CoverPage(c, model));
             });
-            page.Content().PaddingHorizontal(32).PaddingTop(14).Column(col =>
+            if (!model.HasBody) return;
+
+            // From page 2: the report itself.
+            doc.Page(page =>
             {
-                col.Spacing(14);
-                // EnsureSpace keeps a section title from sitting alone at the foot of a page.
-                // Only what was filled in is printed; the sections are numbered in the order they appear.
-                col.Item().Element(c => InfoStrip(c, model));
-                if (model.Shows("customer")) col.Item().EnsureSpace(90).Element(c => CustomerSection(c, model));
-                if (model.Shows("cameras")) col.Item().EnsureSpace(90).Element(c => CameraSection(c, model));
-                if (model.Shows("equipment")) col.Item().EnsureSpace(90).Element(c => EquipmentSection(c, model));
-                if (model.Shows("stock")) col.Item().EnsureSpace(90).Element(c => StockSection(c, model));
-                if (model.Shows("materials")) col.Item().EnsureSpace(90).Element(c => MaterialSection(c, model));
-                if (model.Shows("manpower")) col.Item().EnsureSpace(90).Element(c => ManpowerSection(c, model));
-                if (model.Shows("notes")) col.Item().EnsureSpace(90).Element(c => NotesSection(c, model));
-                if (model.Shows("fieldnotes")) col.Item().EnsureSpace(90).Element(c => FieldNotesSection(c, model));
-                if (model.Shows("sign"))
-                    col.Item().ShowEntire().Column(sign =>
-                    {
-                        sign.Item().Element(c => SectionTitle(c, model.Num("sign"), "Sign-off", "Engineer and customer"));
-                        sign.Item().PaddingTop(10).Element(c => SignOff(c, model));
-                    });
-                if (model.Shows("photos"))
+                page.Size(PageSizes.A4);
+                page.Margin(0);
+                page.PageColor(Colors.White);
+                page.DefaultTextStyle(x => x.FontSize(8.5f).FontColor(Ink).FontFamily(DocumentFonts.Body));
+                page.Header().Element(c => RunningHeader(c, model));
+                page.Content().PaddingHorizontal(32).PaddingTop(16).Column(col =>
                 {
-                    col.Item().PageBreak();
-                    col.Item().Element(c => PhotoRecord(c, model));
-                }
-            });
-            page.Footer().PaddingHorizontal(32).PaddingBottom(16).Column(f =>
-            {
-                f.Item().LineHorizontal(1).LineColor(Line);
-                f.Item().PaddingTop(6).Row(r =>
+                    col.Spacing(14);
+                    // EnsureSpace keeps a section title from sitting alone at the foot of a page.
+                    // Only what was filled in is printed; the sections are numbered in the order they appear.
+                    if (model.Shows("cameras")) col.Item().EnsureSpace(90).Element(c => CameraSection(c, model));
+                    if (model.Shows("equipment")) col.Item().EnsureSpace(90).Element(c => EquipmentSection(c, model));
+                    if (model.Shows("stock")) col.Item().EnsureSpace(90).Element(c => StockSection(c, model));
+                    if (model.Shows("materials")) col.Item().EnsureSpace(90).Element(c => MaterialSection(c, model));
+                    if (model.Shows("manpower")) col.Item().EnsureSpace(90).Element(c => ManpowerSection(c, model));
+                    if (model.Shows("photos"))
+                    {
+                        // The photo pages start on a fresh page, unless they are the first thing in the report.
+                        if (model.Num("photos") > 1) col.Item().PageBreak();
+                        col.Item().Element(c => PhotoRecord(c, model));
+                    }
+                    // The report closes the way the form on the phone does: the notes, then the signatures last.
+                    if (model.Shows("notes")) col.Item().EnsureSpace(90).Element(c => NotesSection(c, model));
+                    if (model.Shows("fieldnotes")) col.Item().EnsureSpace(90).Element(c => FieldNotesSection(c, model));
+                    if (model.Shows("sign"))
+                        col.Item().ShowEntire().Column(sign =>
+                        {
+                            sign.Item().Element(c => SectionTitle(c, model.Num("sign"), "Sign-off", "Engineer / technician and customer"));
+                            sign.Item().PaddingTop(10).Element(c => SignOff(c, model));
+                        });
+                });
+                page.Footer().PaddingHorizontal(32).PaddingBottom(16).Column(f =>
                 {
-                    r.RelativeItem().Text(t =>
+                    f.Item().LineHorizontal(1).LineColor(Line);
+                    f.Item().PaddingTop(6).Row(r =>
                     {
-                        t.Span("Jama Go Security Equipment").Bold().FontColor(Navy).FontSize(7.5f);
-                        t.Span($" · Site Visit Report · {visit.Number}").FontColor(Label).FontSize(7.5f);
-                    });
-                    r.AutoItem().Text(t =>
-                    {
-                        t.DefaultTextStyle(x => x.FontSize(7.5f).FontColor(Label));
-                        t.Span("Page ");
-                        t.CurrentPageNumber();
-                        t.Span(" of ");
-                        t.TotalPages();
+                        r.RelativeItem().Text(t =>
+                        {
+                            t.Span("Jama Go Security Equipment").Bold().FontColor(Navy).FontSize(7.5f);
+                            t.Span($" · Site Visit Report · {visit.Number}").FontColor(Label).FontSize(7.5f);
+                        });
+                        r.AutoItem().Text(t =>
+                        {
+                            t.DefaultTextStyle(x => x.FontSize(7.5f).FontColor(Label));
+                            t.Span("Page ");
+                            t.CurrentPageNumber();
+                            t.Span(" of ");
+                            t.TotalPages();
+                        });
                     });
                 });
             });
-        })).GeneratePdf();
+        }).GeneratePdf();
     }
 
-    /// <summary>Centre crop to a square, turned upright, 900 px, JPEG — so every tile on the photo pages is the same size.</summary>
-    private static byte[] SquareJpeg(byte[] data)
+    /// <summary>Centre crop to a width/height ratio, turned upright, at most <paramref name="maxWidth"/> px wide, JPEG.</summary>
+    private static byte[] CropJpeg(byte[] data, float ratio, int maxWidth)
     {
         using var img = SixLabors.ImageSharp.Image.Load(data);
         img.Mutate(x => x.AutoOrient());
-        var side = Math.Min(img.Width, img.Height);
-        img.Mutate(x => x
-            .Crop(new SixLabors.ImageSharp.Rectangle((img.Width - side) / 2, (img.Height - side) / 2, side, side))
-            .Resize(Math.Min(side, 900), Math.Min(side, 900)));
+        var (w, h) = (img.Width, img.Height);
+        var (cw, ch) = w / (float)h > ratio ? ((int)MathF.Round(h * ratio), h) : (w, (int)MathF.Round(w / ratio));
+        img.Mutate(x => x.Crop(new SixLabors.ImageSharp.Rectangle((w - cw) / 2, (h - ch) / 2, cw, ch)));
+        if (cw > maxWidth) img.Mutate(x => x.Resize(maxWidth, (int)MathF.Round(maxWidth / ratio)));
         using var outStream = new MemoryStream();
-        img.Save(outStream, new SixLabors.ImageSharp.Formats.Jpeg.JpegEncoder { Quality = 82 });
+        img.Save(outStream, new SixLabors.ImageSharp.Formats.Jpeg.JpegEncoder { Quality = 84 });
         return outStream.ToArray();
     }
 
-    private sealed class Model(SiteVisit v, Dictionary<Guid, Image> images, Dictionary<Guid, Image> squares)
+    /// <summary>Centre crop to a square, 900 px — so every tile on the photo pages is the same size.</summary>
+    private static byte[] SquareJpeg(byte[] data) => CropJpeg(data, 1f, 900);
+
+    private sealed class Model(SiteVisit v, Dictionary<Guid, Image> images, Dictionary<Guid, Image> squares, List<CoverPhoto> cover)
     {
         public SiteVisit Visit { get; } = v;
         public Dictionary<Guid, Image> Images { get; } = images;
         public Dictionary<Guid, Image> Squares { get; } = squares;
+        public List<CoverPhoto> Cover { get; } = cover;
+
+        /// <summary>Anything to print after the cover.</summary>
+        public bool HasBody => Numbers().Count > 0;
+
+        /// <summary>The count tiles on the cover; a count of nought is left off.</summary>
+        public List<(string Icon, int Value, string Label, string Color)> CoverStats()
+        {
+            var cameras = Items("Camera");
+            var floors = Areas.Count(a => Visit.Items.Any(i => i.AreaId == a.Id));
+            var photos = Visit.Media.Count(x => x.Kind == "Photo");
+            var faulty = cameras.Count(x => x.Condition == "Faulty");
+            return new List<(string Icon, int Value, string Label, string Color)>
+            {
+                (CamIcon, cameras.Count, cameras.Count == 1 ? "CAMERA" : "CAMERAS", Blue),
+                (FloorsIcon, floors, floors == 1 ? "FLOOR" : "FLOORS", Blue),
+                (PhotosIcon, photos, photos == 1 ? "PHOTO" : "PHOTOS", Blue),
+                (AlertIcon, faulty, "FAULTY", Orange),
+            }.Where(s => s.Value > 0).ToList();
+        }
+
+        /// <summary>The "Prepared for" card: the client's name, then only the details that were filled in.</summary>
+        public (string? Title, List<(string Icon, string Text, string? Link)> Rows) ClientCard()
+        {
+            var v = Visit;
+            static string? F(string? s) => string.IsNullOrWhiteSpace(s) ? null : s.Trim();
+            var title = F(v.CustomerName) ?? F(v.ContactPerson);
+            var rows = new List<(string Icon, string Text, string? Link)>();
+            if (F(v.CustomerName) is not null && F(v.ContactPerson) is { } person) rows.Add((PersonIcon, person, null));
+            if (F(v.Phone) is { } phone) rows.Add((PhoneIcon, phone, null));
+            if (F(v.Email) is { } email) rows.Add((MailIcon, email, $"mailto:{email}"));
+            if (F(v.SiteAddress) is { } address) rows.Add((PinIcon, address, null));
+            if (F(v.BuildingFloor) is { } building) rows.Add((BuildingIcon, building, null));
+            if (F(v.MapPin) is { } pin)
+                rows.Add(pin.StartsWith("http", StringComparison.OrdinalIgnoreCase)
+                    ? (MapIcon, "Open the site location in Google Maps", pin)
+                    : (MapIcon, pin, null));
+            else if (v.Latitude is double lat && v.Longitude is double lng)
+            {
+                var at = string.Create(CultureInfo.InvariantCulture, $"{lat:0.000000}, {lng:0.000000}");
+                rows.Add((MapIcon, at, $"https://maps.google.com/?q={at.Replace(" ", "", StringComparison.Ordinal)}"));
+            }
+            if (title is null && rows.Count > 0) title = "Customer";
+            return (title, rows);
+        }
 
         /// <summary>A row someone actually filled in — a preset name on its own (e.g. "NVR") is not.</summary>
         public bool Filled(SiteVisitItem i) =>
@@ -151,16 +216,15 @@ internal sealed class SiteVisitPdfGenerator(IFileStorage storage) : ISiteVisitPd
             var v = Visit;
             var has = new (string Key, bool On)[]
             {
-                ("customer", new[] { v.CustomerName, v.ContactPerson, v.Phone, v.Email, v.SiteAddress, v.BuildingFloor, v.MapPin }.Any(x => !string.IsNullOrWhiteSpace(x)) || v.Latitude is not null),
                 ("cameras", Items("Camera").Count > 0),
                 ("equipment", FilledItems("Equipment").Count > 0),
                 ("stock", Items("Stock").Any(i => Filled(i) || !string.IsNullOrWhiteSpace(i.Name))),
                 ("materials", FilledItems("Material").Count > 0),
                 ("manpower", FilledItems("Manpower").Count > 0),
+                ("photos", v.Items.Any(i => Photos(i).Count > 0)),
                 ("notes", SiteVisitRules.ReadNotes(v.NotesJson).Any(n => !string.IsNullOrWhiteSpace(n.Text))),
                 ("fieldnotes", v.Items.Any(HasFieldNotes)),
                 ("sign", HasSignOff),
-                ("photos", v.Items.Any(i => Photos(i).Count > 0)),
             };
             var n = 0;
             numbers = has.Where(x => x.On).ToDictionary(x => x.Key, _ => ++n);
@@ -226,24 +290,248 @@ internal sealed class SiteVisitPdfGenerator(IFileStorage storage) : ISiteVisitPd
 
     // ===== Headers =====
 
-    private static void CoverHeader(IContainer c, Model m) => c.Column(col =>
+    // ===== Cover =====
+
+    private sealed record CoverPhoto(Image Image, float Width, float Height);
+
+    private const float CoverPad = 36;
+    private const float HeroHeight = 258;
+    private const float MosaicHeight = 218;
+    private const float MosaicFrame = 5;
+    private const float MosaicGap = 5;
+    private static readonly float PageWidth = PageSizes.A4.Width;
+
+    private const string PersonIcon = "<circle cx='12' cy='8' r='4'/><path d='M4 21c0-4.4 3.6-7 8-7s8 2.6 8 7'/>";
+    private const string PhoneIcon = "<path d='M5 3h4l2 5-2.5 1.5a11 11 0 0 0 6 6L16 13l5 2v4a2 2 0 0 1-2 2A17 17 0 0 1 3 5a2 2 0 0 1 2-2z'/>";
+    private const string MailIcon = "<rect x='3' y='5' width='18' height='14' rx='2'/><path d='M3 7l9 6 9-6'/>";
+    private const string PinIcon = "<path d='M12 21s-7-6.2-7-11a7 7 0 0 1 14 0c0 4.8-7 11-7 11z'/><circle cx='12' cy='10' r='2.5'/>";
+    private const string BuildingIcon = "<rect x='5' y='3' width='14' height='18' rx='1.5'/><path d='M9 7h1M14 7h1M9 11h1M14 11h1M9 15h1M14 15h1'/>";
+    private const string GlobeIcon = "<circle cx='12' cy='12' r='9'/><path d='M3 12h18M12 3c2.5 2.6 3.8 5.6 3.8 9s-1.3 6.4-3.8 9c-2.5-2.6-3.8-5.6-3.8-9S9.5 5.6 12 3z'/>";
+    private const string MapIcon = "<path d='M9 4L3 6v14l6-2 6 2 6-2V4l-6 2z'/><path d='M9 4v14M15 6v14'/>";
+    private const string CamIcon = "<path d='M3 8h3l2-3h8l2 3h3v11H3z'/><circle cx='12' cy='13' r='3.5'/>";
+    private const string FloorsIcon = "<path d='M12 3l9 5-9 5-9-5z'/><path d='M3 13l9 5 9-5'/>";
+    private const string PhotosIcon = "<rect x='3' y='4' width='18' height='16' rx='2'/><circle cx='9' cy='10' r='2'/><path d='M21 16l-5-5-9 9'/>";
+    private const string AlertIcon = "<path d='M12 3l10 18H2z'/><path d='M12 10v4.5M12 17.5v.5'/>";
+
+    private static string Icon(string body, string color) =>
+        $"<svg viewBox='0 0 24 24' xmlns='http://www.w3.org/2000/svg'><g fill='none' stroke='#{color}' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'>{body}</g></svg>";
+
+    /// <summary>The company's own details, for the "Prepared by" card.</summary>
+    private static readonly (string Icon, string Text, string? Link)[] CompanyRows =
+    [
+        (PinIcon, $"{BoqPdfGenerator.CompanyAddress}, {BoqPdfGenerator.CompanyCity}", null),
+        (PhoneIcon, $"{BoqPdfGenerator.CompanyPhone1}   ·   {BoqPdfGenerator.CompanyPhone3}", null),
+        (MailIcon, BoqPdfGenerator.CompanyEmail, $"mailto:{BoqPdfGenerator.CompanyEmail}"),
+        (GlobeIcon, BoqPdfGenerator.CompanyWebsite, "https://jamago.qa"),
+    ];
+
+    /// <summary>Photos the cover may use, in report order: the first photo of each camera, then of the other items.</summary>
+    private static List<Guid> CoverCandidates(SiteVisit v)
     {
-        col.Item().Background(NavyDeep).PaddingHorizontal(32).PaddingTop(26).PaddingBottom(16).Row(row =>
+        string[] sections = ["Camera", "Equipment", "Stock", "Material", "Manpower"];
+        int Rank(string section) { var k = Array.IndexOf(sections, section); return k < 0 ? sections.Length : k; }
+        var floors = v.Areas.OrderBy(a => a.SortOrder).ThenBy(a => a.CreatedAt)
+            .Select((a, i) => (a.Id, Index: i)).ToDictionary(x => x.Id, x => x.Index);
+        return v.Items
+            .OrderBy(i => Rank(i.Section))
+            .ThenBy(i => i.AreaId is Guid a && floors.TryGetValue(a, out var n) ? n : int.MaxValue)
+            .ThenBy(i => i.SortOrder).ThenBy(i => i.CreatedAt)
+            .Select(i => v.Media.Where(m => m.ItemId == i.Id && m.Kind == "Photo").OrderBy(m => m.CreatedAt).FirstOrDefault())
+            .OfType<SiteVisitMedia>().Select(m => m.Id).Take(6).ToList();
+    }
+
+    /// <summary>Up to three photos, each cropped to exactly the box it fills; one that will not crop is dropped and the rest laid out again.</summary>
+    private static List<CoverPhoto> CropCoverPhotos(List<byte[]> raws)
+    {
+        while (raws.Count > 0)
         {
-            row.RelativeItem().Column(t =>
+            var boxes = MosaicBoxes(raws.Count);
+            var done = new List<CoverPhoto>();
+            foreach (var (raw, box) in raws.Zip(boxes))
             {
-                t.Item().Text("CCTV SURVEY & ASSESSMENT").FontSize(8).Bold().FontColor(Orange).LetterSpacing(0.25f);
-                t.Item().PaddingTop(6).Text("Site Visit Report").FontSize(26).ExtraBold().FontColor(Colors.White);
-                t.Item().PaddingTop(4).Text("Existing system review, stock check & requirements").FontSize(9.5f).FontColor("C9D6EE");
+                try { done.Add(new CoverPhoto(Image.FromBinaryData(CropJpeg(raw, box.W / box.H, 1400)), box.W, box.H)); }
+                catch (Exception) { break; }
+            }
+            if (done.Count == raws.Count) return done;
+            raws.RemoveAt(done.Count);
+        }
+        return [];
+    }
+
+    /// <summary>The photo boxes inside the white frame: one wide photo; two side by side; or one large beside two stacked.</summary>
+    private static (float W, float H)[] MosaicBoxes(int count)
+    {
+        // A point short of the full width, so rounding can never push the row past the page.
+        var w = PageWidth - 2 * CoverPad - 2 * MosaicFrame - 1;
+        var h = MosaicHeight - 2 * MosaicFrame;
+        var half = (w - MosaicGap) / 2;
+        var big = MathF.Floor((w - MosaicGap) * 0.62f);
+        var side = w - MosaicGap - big;
+        var small = (h - MosaicGap) / 2;
+        return count switch
+        {
+            1 => [(w, h)],
+            2 => [(half, h), (half, h)],
+            _ => [(big, h), (side, small), (side, small)],
+        };
+    }
+
+    /// <summary>Navy, with a soft blue glow top right, a fainter one bottom left, and faint lens rings.</summary>
+    private static string HeroSvg(float w, float h)
+    {
+        static string N(float x) => x.ToString("0.##", CultureInfo.InvariantCulture);
+        var (rx, ry) = (N(w - 70), "46");
+        return $"<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 {N(w)} {N(h)}'>"
+            + $"<defs><radialGradient id='b' gradientUnits='userSpaceOnUse' cx='{N(w - 50)}' cy='20' r='330'>"
+            + "<stop offset='0' stop-color='#3D7BD8' stop-opacity='0.55'/><stop offset='1' stop-color='#3D7BD8' stop-opacity='0'/></radialGradient>"
+            + $"<radialGradient id='o' gradientUnits='userSpaceOnUse' cx='0' cy='{N(h)}' r='{N(h * 0.75f)}'>"
+            + "<stop offset='0' stop-color='#2B8FD6' stop-opacity='0.22'/><stop offset='1' stop-color='#2B8FD6' stop-opacity='0'/></radialGradient></defs>"
+            + $"<rect width='{N(w)}' height='{N(h)}' fill='#{NavyDeep}'/>"
+            + $"<rect width='{N(w)}' height='{N(h)}' fill='url(#b)'/>"
+            + $"<rect width='{N(w)}' height='{N(h)}' fill='url(#o)'/>"
+            + "<g fill='none' stroke='#FFFFFF' stroke-opacity='0.07' stroke-width='1.2'>"
+            + $"<circle cx='{rx}' cy='{ry}' r='72'/><circle cx='{rx}' cy='{ry}' r='128'/><circle cx='{rx}' cy='{ry}' r='184'/></g></svg>";
+    }
+
+    private static string? FirstFilled(params string?[] values) =>
+        values.FirstOrDefault(x => !string.IsNullOrWhiteSpace(x))?.Trim();
+
+    /// <summary>
+    /// Page 1: the title on navy, the site's own photos across it, the counts, and who the report is for and from.
+    /// Only what was filled in is printed.
+    /// </summary>
+    private static void CoverPage(IContainer c, Model m)
+    {
+        var v = m.Visit;
+        var stats = m.CoverStats();
+        // The navy carries on behind the top of the photos (or the count tiles), so they sit across it.
+        var navyBelow = m.Cover.Count > 0 ? MathF.Round(MosaicHeight * 0.5f) : stats.Count > 0 ? 30 : 0;
+        var client = FirstFilled(v.CustomerName, v.ContactPerson);
+        var meta = new (string Label, string? Value)[]
+        {
+            ("REPORT NO.", v.Number),
+            ("VISIT DATE", v.VisitDate.ToString("dd MMM yyyy", CultureInfo.InvariantCulture)),
+            ("VISITED BY", FirstFilled(v.EngineerName, SiteVisitRules.PersonName(v.CreatedByName))),
+        }.Where(x => !string.IsNullOrWhiteSpace(x.Value)).ToList();
+
+        c.Column(col =>
+        {
+            col.Item().Height(HeroHeight).Layers(l =>
+            {
+                l.Layer().Unconstrained().Width(PageWidth).Height(HeroHeight + navyBelow).Svg(HeroSvg(PageWidth, HeroHeight + navyBelow));
+                l.PrimaryLayer().PaddingHorizontal(CoverPad).PaddingTop(30).PaddingBottom(24).Column(h =>
+                {
+                    h.Item().Row(r =>
+                    {
+                        r.ConstantItem(146).Height(54).Background(Colors.White).CornerRadius(10).PaddingHorizontal(12).PaddingVertical(7)
+                            .AlignCenter().AlignMiddle().Image(DocumentLook.Logo).FitArea();
+                        r.RelativeItem();
+                        foreach (var (label, value) in meta)
+                            r.AutoItem().PaddingLeft(22).AlignMiddle().Column(x =>
+                            {
+                                x.Item().Text(label).FontSize(6.8f).Bold().FontColor("8FB0E3").LetterSpacing(0.16f);
+                                x.Item().PaddingTop(3).Text(value!).FontSize(10.5f).Bold().FontColor(Colors.White);
+                            });
+                    });
+                    h.Item().Extend().AlignBottom().Column(t =>
+                    {
+                        t.Item().Text("CCTV SURVEY & ASSESSMENT").FontSize(9).Bold().FontColor(Orange).LetterSpacing(0.3f);
+                        t.Item().PaddingTop(4).Text("Site Visit Report").FontSize(40).ExtraBold().FontColor(Colors.White);
+                        if (client is not null)
+                            t.Item().PaddingTop(2).Text(client).FontSize(15).SemiBold().FontColor("A9C9F5").ClampLines(1);
+                    });
+                });
             });
-            row.ConstantItem(150).Column(t =>
+            if (m.Cover.Count > 0)
+                col.Item().PaddingHorizontal(CoverPad).Element(x => Mosaic(x, m.Cover));
+            if (stats.Count > 0)
+                col.Item().PaddingHorizontal(CoverPad).PaddingTop(m.Cover.Count > 0 ? 16 : 0).Element(x => StatTiles(x, stats));
+            col.Item().PaddingHorizontal(CoverPad).PaddingTop(16).Element(x => PartyCards(x, m));
+            col.Item().Extend().AlignBottom().PaddingBottom(22).AlignCenter()
+                .Text("Your security is our concern").Italic().SemiBold().FontSize(10).FontColor(Orange);
+        });
+    }
+
+    /// <summary>The site photos in a white frame: one wide, two side by side, or one large beside two stacked.</summary>
+    private static void Mosaic(IContainer c, List<CoverPhoto> photos) =>
+        c.Background(Colors.White).CornerRadius(14).Shadow(new BoxShadowStyle { Color = "#330E2147", Blur = 16, OffsetY = 6 })
+            .Padding(MosaicFrame).AlignCenter().Element(x =>
             {
-                t.Item().Background(Colors.White).CornerRadius(8).Padding(8).Height(62).AlignCenter().AlignMiddle()
-                    .Image(DocumentLook.Logo).FitArea();
-                t.Item().PaddingTop(8).AlignRight().Text("Your security is our concern").Italic().FontSize(8).FontColor(Orange);
+                static void Tile(IContainer t, CoverPhoto p) =>
+                    t.Width(p.Width).Height(p.Height).CornerRadius(10).Image(p.Image).FitUnproportionally();
+                if (photos.Count == 1) Tile(x, photos[0]);
+                else if (photos.Count == 2)
+                    x.Row(r =>
+                    {
+                        r.Spacing(MosaicGap);
+                        foreach (var p in photos) r.AutoItem().Element(t => Tile(t, p));
+                    });
+                else
+                    x.Row(r =>
+                    {
+                        r.Spacing(MosaicGap);
+                        r.AutoItem().Element(t => Tile(t, photos[0]));
+                        r.AutoItem().Column(s =>
+                        {
+                            s.Spacing(MosaicGap);
+                            s.Item().Element(t => Tile(t, photos[1]));
+                            s.Item().Element(t => Tile(t, photos[2]));
+                        });
+                    });
+            });
+
+    private static void StatTiles(IContainer c, List<(string Icon, int Value, string Label, string Color)> stats) => c.Row(r =>
+    {
+        r.Spacing(10);
+        foreach (var s in stats)
+            r.RelativeItem().Background(Colors.White).CornerRadius(12).Shadow(new BoxShadowStyle { Color = "#1F0E2147", Blur = 10, OffsetY = 3 })
+                .PaddingVertical(11).PaddingHorizontal(12).Row(t =>
+                {
+                    t.ConstantItem(30).Height(30).Background(s.Color == Orange ? "FDEFDD" : BlueSoft).CornerRadius(15)
+                        .Padding(7).Svg(Icon(s.Icon, s.Color));
+                    t.RelativeItem().PaddingLeft(10).AlignMiddle().Column(x =>
+                    {
+                        x.Item().Text(s.Value.ToString(CultureInfo.InvariantCulture)).FontSize(18).ExtraBold().FontColor(Navy).LineHeight(1);
+                        x.Item().PaddingTop(1).Text(s.Label).FontSize(6.8f).Bold().FontColor(Label).LetterSpacing(0.12f);
+                    });
+                });
+    });
+
+    /// <summary>"Prepared for" (the client, light) beside "Prepared by" (Jama Go, navy).</summary>
+    private static void PartyCards(IContainer c, Model m) => c.Row(r =>
+    {
+        r.Spacing(12);
+        var (title, rows) = m.ClientCard();
+        if (title is not null)
+            r.RelativeItem().Background(BlueSoft).CornerRadius(14).Padding(18).Column(col =>
+            {
+                col.Item().Text("PREPARED FOR").FontSize(7.5f).Bold().FontColor(Orange).LetterSpacing(0.2f);
+                col.Item().PaddingTop(5).Text(title).FontSize(14).ExtraBold().FontColor(Navy).ClampLines(2);
+                if (rows.Count > 0)
+                    col.Item().PaddingTop(12).Column(list =>
+                    {
+                        list.Spacing(8);
+                        foreach (var row in rows) list.Item().Element(x => InfoRow(x, row, Blue, Ink));
+                    });
+            });
+        r.RelativeItem().Background(NavyDeep).CornerRadius(14).Padding(18).Column(col =>
+        {
+            col.Item().Text("PREPARED BY").FontSize(7.5f).Bold().FontColor(Orange).LetterSpacing(0.2f);
+            col.Item().PaddingTop(5).Text(BoqPdfGenerator.CompanyName).FontSize(14).ExtraBold().FontColor(Colors.White);
+            col.Item().PaddingTop(12).Column(list =>
+            {
+                list.Spacing(8);
+                foreach (var row in CompanyRows) list.Item().Element(x => InfoRow(x, row, Orange, "DCE6F7"));
             });
         });
-        col.Item().Height(5).Background(Orange);
+    });
+
+    private static void InfoRow(IContainer c, (string Icon, string Text, string? Link) row, string iconColor, string textColor) => c.Row(r =>
+    {
+        r.ConstantItem(11).PaddingTop(1).Height(11).Svg(Icon(row.Icon, iconColor));
+        var text = r.RelativeItem().PaddingLeft(8);
+        if (row.Link is not null) text = text.Hyperlink(row.Link);
+        text.Text(row.Text).FontSize(8.8f).FontColor(textColor).ClampLines(2);
     });
 
     private static void RunningHeader(IContainer c, Model m) => c.Column(col =>
@@ -400,47 +688,6 @@ internal sealed class SiteVisitPdfGenerator(IFileStorage storage) : ISiteVisitPd
     private static string Qty(decimal? q) => q is null ? "" : q.Value.ToString(q.Value % 1 == 0 ? "0" : "0.##", CultureInfo.InvariantCulture);
 
     // ===== Sections =====
-
-    private static void InfoStrip(IContainer c, Model m) => c.Border(0.8f).BorderColor(Line).CornerRadius(6).Row(row =>
-    {
-        void Cell(RowDescriptor r, string label, string value, bool last = false)
-        {
-            var cell = r.RelativeItem();
-            if (!last) cell = cell.BorderRight(0.8f).BorderColor(Line);
-            cell.PaddingHorizontal(14).PaddingVertical(10).Column(x =>
-            {
-                x.Item().Text(label).FontSize(7.5f).Bold().FontColor(Label).LetterSpacing(0.12f);
-                x.Item().PaddingTop(4).Text(value).FontSize(10).Bold().FontColor(Ink);
-            });
-        }
-        Cell(row, "REPORT NO.", m.Visit.Number);
-        Cell(row, "VISIT DATE", m.Visit.VisitDate.ToString("dd MMM yyyy", CultureInfo.InvariantCulture));
-        Cell(row, "VISITED BY", m.Visit.EngineerName ?? SiteVisitRules.PersonName(m.Visit.CreatedByName) ?? "", last: true);
-    });
-
-    private static void CustomerSection(IContainer c, Model m) => c.Column(col =>
-    {
-        var v = m.Visit;
-        col.Item().Element(x => SectionTitle(x, m.Num("customer"), "Customer Details & Location"));
-        var pin = v.MapPin ?? (v.Latitude is double lat && v.Longitude is double lng
-            ? string.Create(CultureInfo.InvariantCulture, $"{lat:0.000000}, {lng:0.000000}") : null);
-        var fields = new (string Label, string? Value)[]
-        {
-            ("Customer / Company", v.CustomerName), ("Contact Person", v.ContactPerson), ("Phone", v.Phone), ("Email", v.Email),
-            ("Site Address", v.SiteAddress), ("Building / Floor", v.BuildingFloor), ("Location / Map Pin", pin),
-        }.Where(f => !string.IsNullOrWhiteSpace(f.Value)).ToList();
-        col.Item().PaddingTop(10).Border(0.8f).BorderColor(Line).CornerRadius(6).Padding(16).Column(b =>
-        {
-            b.Spacing(13);
-            foreach (var pair in fields.Chunk(2))
-                b.Item().Row(r =>
-                {
-                    r.Spacing(24);
-                    foreach (var f in pair) r.RelativeItem().Element(x => Field(x, f.Label, f.Value));
-                    if (pair.Length == 1) r.RelativeItem();
-                });
-        });
-    });
 
     private static void CameraSection(IContainer c, Model m) => c.Column(col =>
     {
@@ -702,7 +949,7 @@ internal sealed class SiteVisitPdfGenerator(IFileStorage storage) : ISiteVisitPd
                     f.Spacing(14);
                     f.RelativeItem(2).Element(x => Field(x, "Name", name));
                     if (signedAt is not null)
-                        f.RelativeItem(1).Element(x => Field(x, "Date", signedAt?.AddHours(3).ToString("dd MMM yyyy", CultureInfo.InvariantCulture)));
+                        f.ConstantItem(100).Element(x => Field(x, "Date", signedAt?.AddHours(3).ToString("dd MMM yyyy", CultureInfo.InvariantCulture)));
                 });
             });
         DateTime? Signed(string role) =>
