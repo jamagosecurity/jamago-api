@@ -68,18 +68,18 @@ internal sealed class SiteVisitPdfGenerator(IFileStorage storage) : ISiteVisitPd
             {
                 col.Spacing(14);
                 // EnsureSpace keeps a section title from sitting alone at the foot of a page.
+                // Only what was filled in is printed; the sections are numbered in the order they appear.
                 col.Item().Element(c => InfoStrip(c, model));
-                col.Item().EnsureSpace(90).Element(c => CustomerSection(c, model));
-                col.Item().EnsureSpace(90).Element(c => CameraSection(c, model));
-                col.Item().EnsureSpace(90).Element(c => EquipmentSection(c, model));
-                col.Item().EnsureSpace(90).Element(c => StockSection(c, model));
-                col.Item().EnsureSpace(90).Element(c => MaterialSection(c, model));
-                col.Item().EnsureSpace(90).Element(c => ManpowerSection(c, model));
-                col.Item().EnsureSpace(90).Element(c => NotesSection(c, model));
-                if (model.Visit.Items.Any(model.HasFieldNotes))
-                    col.Item().EnsureSpace(90).Element(c => FieldNotesSection(c, model));
-                col.Item().Element(c => SignOff(c, model));
-                if (model.Visit.Items.Any(i => model.Photos(i).Count > 0))
+                if (model.Shows("customer")) col.Item().EnsureSpace(90).Element(c => CustomerSection(c, model));
+                if (model.Shows("cameras")) col.Item().EnsureSpace(90).Element(c => CameraSection(c, model));
+                if (model.Shows("equipment")) col.Item().EnsureSpace(90).Element(c => EquipmentSection(c, model));
+                if (model.Shows("stock")) col.Item().EnsureSpace(90).Element(c => StockSection(c, model));
+                if (model.Shows("materials")) col.Item().EnsureSpace(90).Element(c => MaterialSection(c, model));
+                if (model.Shows("manpower")) col.Item().EnsureSpace(90).Element(c => ManpowerSection(c, model));
+                if (model.Shows("notes")) col.Item().EnsureSpace(90).Element(c => NotesSection(c, model));
+                if (model.Shows("fieldnotes")) col.Item().EnsureSpace(90).Element(c => FieldNotesSection(c, model));
+                if (model.HasSignOff) col.Item().Element(c => SignOff(c, model));
+                if (model.Shows("photos"))
                 {
                     col.Item().PageBreak();
                     col.Item().Element(c => PhotoRecord(c, model));
@@ -127,6 +127,43 @@ internal sealed class SiteVisitPdfGenerator(IFileStorage storage) : ISiteVisitPd
         public SiteVisit Visit { get; } = v;
         public Dictionary<Guid, Image> Images { get; } = images;
         public Dictionary<Guid, Image> Squares { get; } = squares;
+
+        /// <summary>A row someone actually filled in — a preset name on its own (e.g. "NVR") is not.</summary>
+        public bool Filled(SiteVisitItem i) =>
+            (i.Quantity ?? 0) > 0 || (i.Days ?? 0) > 0 || !string.IsNullOrWhiteSpace(i.Condition)
+            || !string.IsNullOrWhiteSpace(i.BrandModel) || !string.IsNullOrWhiteSpace(i.Spec)
+            || !string.IsNullOrWhiteSpace(i.Remarks) || !string.IsNullOrWhiteSpace(i.StoredAt)
+            || !string.IsNullOrWhiteSpace(i.Notes) || Visit.Media.Any(x => x.ItemId == i.Id && x.Kind is "Photo" or "Voice");
+        public List<SiteVisitItem> FilledItems(string section) => Items(section).Where(Filled).ToList();
+
+        private Dictionary<string, int>? numbers;
+        /// <summary>Section number among the sections that are printed.</summary>
+        public int Num(string key) => Numbers().GetValueOrDefault(key);
+        public bool Shows(string key) => Numbers().ContainsKey(key);
+        private Dictionary<string, int> Numbers()
+        {
+            if (numbers is not null) return numbers;
+            var v = Visit;
+            var has = new (string Key, bool On)[]
+            {
+                ("customer", new[] { v.CustomerName, v.ContactPerson, v.Phone, v.Email, v.SiteAddress, v.BuildingFloor, v.MapPin }.Any(x => !string.IsNullOrWhiteSpace(x)) || v.Latitude is not null),
+                ("cameras", Items("Camera").Count > 0),
+                ("equipment", FilledItems("Equipment").Count > 0),
+                ("stock", Items("Stock").Any(i => Filled(i) || !string.IsNullOrWhiteSpace(i.Name))),
+                ("materials", FilledItems("Material").Count > 0),
+                ("manpower", FilledItems("Manpower").Count > 0),
+                ("notes", SiteVisitRules.ReadNotes(v.NotesJson).Any(n => !string.IsNullOrWhiteSpace(n.Text))),
+                ("fieldnotes", v.Items.Any(HasFieldNotes)),
+                ("photos", v.Items.Any(i => Photos(i).Count > 0)),
+            };
+            var n = 0;
+            numbers = has.Where(x => x.On).ToDictionary(x => x.Key, _ => ++n);
+            return numbers;
+        }
+
+        public bool HasSignOff =>
+            !string.IsNullOrWhiteSpace(Visit.EngineerName) || !string.IsNullOrWhiteSpace(Visit.CustomerRepName)
+            || Visit.Media.Any(x => x.Kind == "Signature");
         public List<SiteVisitItem> Items(string section) =>
             Visit.Items.Where(i => i.Section == section).OrderBy(i => i.SortOrder).ThenBy(i => i.CreatedAt).ToList();
         public Image? FirstPhoto(SiteVisitItem item) =>
@@ -255,6 +292,13 @@ internal sealed class SiteVisitPdfGenerator(IFileStorage storage) : ISiteVisitPd
         row.AutoItem().Element(x => Check(x, "Faulty", condition == "Faulty", Bad));
     });
 
+    private static string ConditionColor(string? condition) => condition switch
+    {
+        "Good" => Good,
+        "Faulty" => "C0392B",
+        _ => Orange,
+    };
+
     private static void Pill(IContainer c, string text, string color) =>
         c.Background(color).CornerRadius(7).PaddingHorizontal(7).PaddingVertical(2).Text(text).FontSize(7).Bold().FontColor(Colors.White);
 
@@ -290,7 +334,20 @@ internal sealed class SiteVisitPdfGenerator(IFileStorage storage) : ISiteVisitPd
             });
     });
 
-    private static void Table(IContainer c, string[] headers, float[] widths, IReadOnlyList<string?[]> rows, int minRows) =>
+    private static void Table(IContainer c, string[] headers, float[] widths, IReadOnlyList<string?[]> rows, int minRows)
+    {
+        if (minRows == 0 && rows.Count > 0)
+        {
+            var keep = Enumerable.Range(0, headers.Length)
+                .Where(k => k < 2 || rows.Any(r => k < r.Length && !string.IsNullOrWhiteSpace(r[k]))).ToArray();
+            headers = keep.Select(k => headers[k]).ToArray();
+            widths = keep.Select(k => widths[k]).ToArray();
+            rows = rows.Select(r => keep.Select(k => k < r.Length ? r[k] : null).ToArray()).ToList();
+        }
+        TableBody(c, headers, widths, rows, minRows);
+    }
+
+    private static void TableBody(IContainer c, string[] headers, float[] widths, IReadOnlyList<string?[]> rows, int minRows) =>
         c.Border(0.8f).BorderColor(Line).CornerRadius(6).Table(t =>
         {
             t.ColumnsDefinition(cols =>
@@ -343,16 +400,24 @@ internal sealed class SiteVisitPdfGenerator(IFileStorage storage) : ISiteVisitPd
     private static void CustomerSection(IContainer c, Model m) => c.Column(col =>
     {
         var v = m.Visit;
-        col.Item().Element(x => SectionTitle(x, 1, "Customer Details & Location"));
+        col.Item().Element(x => SectionTitle(x, m.Num("customer"), "Customer Details & Location"));
+        var pin = v.MapPin ?? (v.Latitude is double lat && v.Longitude is double lng
+            ? string.Create(CultureInfo.InvariantCulture, $"{lat:0.000000}, {lng:0.000000}") : null);
+        var fields = new (string Label, string? Value)[]
+        {
+            ("Customer / Company", v.CustomerName), ("Contact Person", v.ContactPerson), ("Phone", v.Phone), ("Email", v.Email),
+            ("Site Address", v.SiteAddress), ("Building / Floor", v.BuildingFloor), ("Location / Map Pin", pin),
+        }.Where(f => !string.IsNullOrWhiteSpace(f.Value)).ToList();
         col.Item().PaddingTop(10).Border(0.8f).BorderColor(Line).CornerRadius(6).Padding(16).Column(b =>
         {
             b.Spacing(13);
-            b.Item().Row(r => { r.Spacing(24); r.RelativeItem().Element(x => Field(x, "Customer / Company", v.CustomerName)); r.RelativeItem().Element(x => Field(x, "Contact Person", v.ContactPerson)); });
-            b.Item().Row(r => { r.Spacing(24); r.RelativeItem().Element(x => Field(x, "Phone", v.Phone)); r.RelativeItem().Element(x => Field(x, "Email", v.Email)); });
-            b.Item().Element(x => Field(x, "Site Address", v.SiteAddress));
-            var pin = v.MapPin ?? (v.Latitude is double lat && v.Longitude is double lng
-                ? string.Create(CultureInfo.InvariantCulture, $"{lat:0.000000}, {lng:0.000000}") : null);
-            b.Item().Row(r => { r.Spacing(24); r.RelativeItem().Element(x => Field(x, "Building / Floor", v.BuildingFloor)); r.RelativeItem().Element(x => Field(x, "Location / Map Pin", pin)); });
+            foreach (var pair in fields.Chunk(2))
+                b.Item().Row(r =>
+                {
+                    r.Spacing(24);
+                    foreach (var f in pair) r.RelativeItem().Element(x => Field(x, f.Label, f.Value));
+                    if (pair.Length == 1) r.RelativeItem();
+                });
         });
     });
 
@@ -360,11 +425,7 @@ internal sealed class SiteVisitPdfGenerator(IFileStorage storage) : ISiteVisitPd
     {
         var cameras = m.Items("Camera");
         var areas = m.Areas;
-        col.Item().Element(x => SectionTitle(x, 2, "Installed Existing Cameras", "Photo of each camera"));
-
-        if (cameras.Count == 0)
-            col.Item().PaddingTop(10).Border(0.8f).BorderColor(Line).CornerRadius(6).Padding(14).AlignCenter()
-                .Text("No cameras recorded on this visit.").FontColor(Label);
+        col.Item().Element(x => SectionTitle(x, m.Num("cameras"), "Installed Existing Cameras", "Photo of each camera"));
 
         foreach (var area in areas)
         {
@@ -382,16 +443,16 @@ internal sealed class SiteVisitPdfGenerator(IFileStorage storage) : ISiteVisitPd
                 photo => PhotoBox(photo, m.FirstPhoto(cam), m.Refs[cam.Id], Blue, Math.Max(0, m.PhotoCount(cam) - 1), 92),
                 body =>
                 {
-                    body.Item().Element(x => Field(x, "Location", cam.Name));
-                    body.Item().Text("Type").FontSize(7.5f).SemiBold().FontColor(Label);
-                    body.Item().Row(r =>
-                    {
-                        r.AutoItem().Element(x => Check(x, "Dome", cam.Kind == "Dome"));
-                        r.AutoItem().Element(x => Check(x, "Bullet", cam.Kind == "Bullet"));
-                        r.AutoItem().Element(x => Check(x, "PTZ", cam.Kind == "PTZ"));
-                    });
-                    body.Item().Text("Condition").FontSize(7.5f).SemiBold().FontColor(Label);
-                    body.Item().Element(x => Conditions(x, cam.Condition));
+                    // Only what was chosen: no empty lines or unticked boxes.
+                    if (!string.IsNullOrWhiteSpace(cam.Name))
+                        body.Item().Text(cam.Name.Trim()).FontSize(8).SemiBold().FontColor(Ink);
+                    if (!string.IsNullOrWhiteSpace(cam.Kind) || !string.IsNullOrWhiteSpace(cam.Condition))
+                        body.Item().Row(r =>
+                        {
+                            r.Spacing(4);
+                            if (!string.IsNullOrWhiteSpace(cam.Kind)) r.AutoItem().Element(x => Pill(x, cam.Kind.ToUpperInvariant(), Blue));
+                            if (!string.IsNullOrWhiteSpace(cam.Condition)) r.AutoItem().Element(x => Pill(x, cam.Condition.ToUpperInvariant(), ConditionColor(cam.Condition)));
+                        });
                     if (!string.IsNullOrWhiteSpace(cam.BrandModel))
                         body.Item().Text($"Model: {cam.BrandModel}").FontSize(7).FontColor(Ink);
                     if (m.ShortNote(cam) is { } notes)
@@ -434,29 +495,30 @@ internal sealed class SiteVisitPdfGenerator(IFileStorage storage) : ISiteVisitPd
 
     private static void EquipmentSection(IContainer c, Model m) => c.Column(col =>
     {
-        var items = m.Items("Equipment");
-        col.Item().Element(x => SectionTitle(x, 3, "Installed CCTV Items"));
+        var items = m.FilledItems("Equipment");
+        col.Item().Element(x => SectionTitle(x, m.Num("equipment"), "Installed CCTV Items"));
         var withPhotos = items.Where(i => m.PhotoCount(i) > 0 || i.Condition != null || !string.IsNullOrWhiteSpace(i.Spec)).ToList();
         if (withPhotos.Count > 0)
             col.Item().PaddingTop(10).Element(x => Grid(x, withPhotos, 4, (cell, item) => Card(cell,
                 photo => PhotoBox(photo, m.FirstPhoto(item), (item.Name ?? "Item").ToUpperInvariant(), Orange, Math.Max(0, m.PhotoCount(item) - 1), 80),
                 body =>
                 {
-                    body.Item().Element(x => Field(x, item.Kind ?? "Details", item.Spec));
-                    body.Item().Text("Condition").FontSize(7.5f).SemiBold().FontColor(Label);
-                    body.Item().Element(x => Conditions(x, item.Condition));
+                    if (!string.IsNullOrWhiteSpace(item.Spec))
+                        body.Item().Element(x => Field(x, item.Kind ?? "Details", item.Spec));
+                    if (!string.IsNullOrWhiteSpace(item.Condition))
+                        body.Item().Row(r => r.AutoItem().Element(x => Pill(x, item.Condition.ToUpperInvariant(), ConditionColor(item.Condition))));
                     if (m.ShortNote(item) is { } notes)
                         body.Item().Element(x => NoteBox(x, notes));
                 })));
         col.Item().PaddingTop(10).Element(x => Table(x,
             ["#", "ITEM", "BRAND / MODEL", "QTY", "CONDITION", "REMARKS"], [-30, 1.2f, 2f, -50, 1.1f, 1.6f],
-            items.Select(i => new[] { null, i.Name, i.BrandModel, Qty(i.Quantity), i.Condition, i.Remarks }).ToList(), 5));
+            items.Select(i => new[] { null, i.Name, i.BrandModel, Qty(i.Quantity), i.Condition, i.Remarks }).ToList(), 0));
     });
 
     private static void StockSection(IContainer c, Model m) => c.Column(col =>
     {
-        var items = m.Items("Stock");
-        col.Item().Element(x => SectionTitle(x, 4, "Existing Delivered / Stocked Materials"));
+        var items = m.Items("Stock").Where(i => m.Filled(i) || !string.IsNullOrWhiteSpace(i.Name)).ToList();
+        col.Item().Element(x => SectionTitle(x, m.Num("stock"), "Existing Delivered / Stocked Materials"));
         var withPhotos = items.Where(i => m.PhotoCount(i) > 0).ToList();
         if (withPhotos.Count > 0)
         {
@@ -466,41 +528,41 @@ internal sealed class SiteVisitPdfGenerator(IFileStorage storage) : ISiteVisitPd
                 photo => PhotoBox(photo, m.FirstPhoto(s.Item), $"STOCK {s.No}", Blue, Math.Max(0, m.PhotoCount(s.Item) - 1), 80),
                 body =>
                 {
-                    body.Item().Element(x => Field(x, "Item", s.Item.Name));
-                    body.Item().Element(x => Field(x, "Qty", Qty(s.Item.Quantity)));
+                    if (!string.IsNullOrWhiteSpace(s.Item.Name)) body.Item().Element(x => Field(x, "Item", s.Item.Name));
+                    if (s.Item.Quantity is not null) body.Item().Element(x => Field(x, "Qty", Qty(s.Item.Quantity)));
                 })));
         }
         col.Item().PaddingTop(10).Element(x => Table(x,
             ["#", "MATERIAL", "BRAND / MODEL", "QTY", "CONDITION", "STORED AT"], [-30, 1.6f, 1.6f, -50, 1.1f, 1.4f],
-            items.Select(i => new[] { null, i.Name, i.BrandModel, Qty(i.Quantity), i.Condition, i.StoredAt }).ToList(), 4));
+            items.Select(i => new[] { null, i.Name, i.BrandModel, Qty(i.Quantity), i.Condition, i.StoredAt }).ToList(), 0));
     });
 
     private static void MaterialSection(IContainer c, Model m) => c.Column(col =>
     {
-        var items = m.Items("Material");
-        col.Item().Element(x => SectionTitle(x, 5, "Required Materials for DIA"));
+        var items = m.FilledItems("Material");
+        col.Item().Element(x => SectionTitle(x, m.Num("materials"), "Required Materials for DIA"));
         col.Item().PaddingTop(10).Element(x => Table(x,
             ["#", "ITEM", "SPECIFICATION", "QTY", "REMARKS"], [-30, 1.6f, 2.2f, -55, 1.6f],
-            items.Select(i => new[] { null, i.Name, i.Spec, Qty(i.Quantity), i.Remarks }).ToList(), 5));
+            items.Select(i => new[] { null, i.Name, i.Spec, Qty(i.Quantity), i.Remarks }).ToList(), 0));
     });
 
     private static void ManpowerSection(IContainer c, Model m) => c.Column(col =>
     {
-        var items = m.Items("Manpower");
-        col.Item().Element(x => SectionTitle(x, 6, "Required Manpower for DIA"));
+        var items = m.FilledItems("Manpower");
+        col.Item().Element(x => SectionTitle(x, m.Num("manpower"), "Required Manpower for DIA"));
         col.Item().PaddingTop(10).Element(x => Table(x,
             ["#", "ROLE", "PERSONS", "DAYS", "REMARKS"], [-30, 2f, -70, -60, 1.8f],
-            items.Select(i => new[] { null, i.Name, Qty(i.Quantity), Qty(i.Days), i.Remarks }).ToList(), 4));
+            items.Select(i => new[] { null, i.Name, Qty(i.Quantity), Qty(i.Days), i.Remarks }).ToList(), 0));
     });
 
     private static void NotesSection(IContainer c, Model m) => c.Column(col =>
     {
-        var notes = SiteVisitRules.ReadNotes(m.Visit.NotesJson);
-        col.Item().Element(x => SectionTitle(x, 7, "Notes", "Tick when done"));
+        var notes = SiteVisitRules.ReadNotes(m.Visit.NotesJson).Where(n => !string.IsNullOrWhiteSpace(n.Text)).ToList();
+        col.Item().Element(x => SectionTitle(x, m.Num("notes"), "Notes", "Tick when done"));
         col.Item().PaddingTop(10).Border(0.8f).BorderColor(Line).CornerRadius(6).PaddingHorizontal(16).PaddingVertical(10).Column(b =>
         {
             b.Spacing(9);
-            for (var i = 0; i < Math.Max(notes.Count, 4); i++)
+            for (var i = 0; i < notes.Count; i++)
             {
                 var note = i < notes.Count ? notes[i] : null;
                 b.Item().Row(r =>
@@ -517,7 +579,7 @@ internal sealed class SiteVisitPdfGenerator(IFileStorage storage) : ISiteVisitPd
     /// <summary>Every note and voice note in full, against the camera or row it belongs to.</summary>
     private static void FieldNotesSection(IContainer c, Model m) => c.Column(col =>
     {
-        col.Item().Element(x => SectionTitle(x, 8, "Field Notes & Voice Notes", "Voice notes written from the recordings"));
+        col.Item().Element(x => SectionTitle(x, m.Num("fieldnotes"), "Field Notes & Voice Notes", "Voice notes written from the recordings"));
         var order = new[] { "Camera", "Equipment", "Stock", "Material", "Manpower" };
         var items = m.Visit.Items.Where(m.HasFieldNotes)
             .OrderBy(i => Array.IndexOf(order, i.Section))
@@ -559,7 +621,7 @@ internal sealed class SiteVisitPdfGenerator(IFileStorage storage) : ISiteVisitPd
     /// <summary>The photo log: every photo large, two to a row, captioned with where it was taken.</summary>
     private static void PhotoRecord(IContainer c, Model m) => c.Column(col =>
     {
-        col.Item().Element(x => SectionTitle(x, 9, "Photo Record", "Every photo taken on this visit"));
+        col.Item().Element(x => SectionTitle(x, m.Num("photos"), "Photo Record", "Every photo taken on this visit"));
         var order = new[] { "Camera", "Equipment", "Stock", "Material", "Manpower" };
         var shots = m.Visit.Items
             .OrderBy(i => Array.IndexOf(order, i.Section))
@@ -621,12 +683,16 @@ internal sealed class SiteVisitPdfGenerator(IFileStorage storage) : ISiteVisitPd
                 {
                     f.Spacing(14);
                     f.RelativeItem(2).Element(x => Field(x, "Name", name));
-                    f.RelativeItem(1).Element(x => Field(x, "Date", signedAt?.AddHours(3).ToString("dd MMM yyyy", CultureInfo.InvariantCulture)));
+                    if (signedAt is not null)
+                        f.RelativeItem(1).Element(x => Field(x, "Date", signedAt?.AddHours(3).ToString("dd MMM yyyy", CultureInfo.InvariantCulture)));
                 });
             });
         DateTime? Signed(string role) =>
             m.Visit.Media.Where(x => x.Kind == "Signature" && x.Role == role).OrderByDescending(x => x.CreatedAt).Select(x => (DateTime?)x.CreatedAt).FirstOrDefault();
-        Box(row, "ENGINEER / TECHNICIAN", m.Visit.EngineerName, m.Signature("Engineer"), Signed("Engineer"));
-        Box(row, "CUSTOMER REPRESENTATIVE", m.Visit.CustomerRepName, m.Signature("Customer"), Signed("Customer"));
+        var engineer = !string.IsNullOrWhiteSpace(m.Visit.EngineerName) || m.Signature("Engineer") is not null;
+        var customer = !string.IsNullOrWhiteSpace(m.Visit.CustomerRepName) || m.Signature("Customer") is not null;
+        if (engineer) Box(row, "ENGINEER / TECHNICIAN", m.Visit.EngineerName, m.Signature("Engineer"), Signed("Engineer"));
+        if (customer) Box(row, "CUSTOMER REPRESENTATIVE", m.Visit.CustomerRepName, m.Signature("Customer"), Signed("Customer"));
+        if (engineer != customer) row.RelativeItem();
     });
 }
