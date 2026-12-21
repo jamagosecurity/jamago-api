@@ -267,13 +267,18 @@ internal sealed class SiteVisitPdfGenerator(IFileStorage storage) : ISiteVisitPd
 
     // ===== Pieces =====
 
-    private static void SectionTitle(IContainer c, int number, string title, string? aside = null) => c.Row(row =>
+    /// <summary>Centred heading: line · number + title · line, with the small note centred beneath.</summary>
+    private static void SectionTitle(IContainer c, int number, string title, string? aside = null) => c.Column(col =>
     {
-        row.ConstantItem(20).Height(20).Background(Navy).CornerRadius(10).AlignCenter().AlignMiddle()
-            .Text(number.ToString(CultureInfo.InvariantCulture)).FontSize(8.5f).Bold().FontColor(Colors.White);
-        row.AutoItem().PaddingLeft(9).AlignMiddle().Text(title).FontSize(12.5f).Bold().FontColor(Navy);
-        row.RelativeItem().PaddingHorizontal(10).AlignMiddle().LineHorizontal(1).LineColor(Line);
-        if (aside is not null) row.AutoItem().AlignMiddle().Text(aside).FontSize(7.5f).FontColor(Label);
+        col.Item().Row(row =>
+        {
+            row.RelativeItem().PaddingRight(10).AlignMiddle().LineHorizontal(1).LineColor(Line);
+            row.ConstantItem(20).Height(20).Background(Navy).CornerRadius(10).AlignCenter().AlignMiddle()
+                .Text(number.ToString(CultureInfo.InvariantCulture)).FontSize(8.5f).Bold().FontColor(Colors.White);
+            row.AutoItem().PaddingLeft(9).AlignMiddle().Text(title).FontSize(12.5f).Bold().FontColor(Navy);
+            row.RelativeItem().PaddingLeft(10).AlignMiddle().LineHorizontal(1).LineColor(Line);
+        });
+        if (aside is not null) col.Item().PaddingTop(2).AlignCenter().Text(aside).FontSize(7.5f).FontColor(Label);
     });
 
     private static void Field(IContainer c, string label, string? value) => c.Row(row =>
@@ -308,17 +313,24 @@ internal sealed class SiteVisitPdfGenerator(IFileStorage storage) : ISiteVisitPd
     private static void Pill(IContainer c, string text, string color) =>
         c.Background(color).CornerRadius(7).PaddingHorizontal(7).PaddingVertical(2).Text(text).FontSize(7).Bold().FontColor(Colors.White);
 
+    /// <summary>The photo, clean — nothing written on it; its label and photo count sit on a line just under it.</summary>
     private static void PhotoBox(IContainer c, Image? photo, string pill, string pillColor, int extra, float height) =>
-        c.Height(height).Background(BlueSoft).Layers(l =>
+        c.Column(col =>
         {
-            if (photo is not null) l.PrimaryLayer().AlignCenter().AlignMiddle().Image(photo).FitArea();
-            else l.PrimaryLayer().AlignCenter().AlignMiddle().Column(x =>
+            col.Item().Height(height).Background(BlueSoft).AlignCenter().AlignMiddle().Element(x =>
             {
-                x.Item().AlignCenter().Width(22).Height(22).Svg(CameraSvg);
-                x.Item().AlignCenter().Text("No photo").FontSize(7).FontColor("9FB0CF");
+                if (photo is not null) x.Image(photo).FitArea();
+                else x.Column(n =>
+                {
+                    n.Item().AlignCenter().Width(22).Height(22).Svg(CameraSvg);
+                    n.Item().AlignCenter().Text("No photo").FontSize(7).FontColor("9FB0CF");
+                });
             });
-            l.Layer().AlignLeft().AlignTop().Padding(5).Element(x => Pill(x, pill, pillColor));
-            if (extra > 0) l.Layer().AlignRight().AlignTop().Padding(5).Element(x => Pill(x, $"+{extra} photos", "3E5872"));
+            col.Item().PaddingHorizontal(6).PaddingTop(5).Row(r =>
+            {
+                r.AutoItem().Element(x => Pill(x, pill, pillColor));
+                if (extra > 0) r.RelativeItem().AlignRight().AlignMiddle().Text($"+{extra} photos").FontSize(6.5f).FontColor(Label);
+            });
         });
 
     private static void Card(IContainer c, Action<IContainer> photo, Action<ColumnDescriptor> body) =>
