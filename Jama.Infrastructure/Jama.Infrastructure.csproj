@@ -112,6 +112,10 @@
     <EmbeddedResource Include="Documents\Assets\noto-naskh-arabic-regular.ttf" />
     <EmbeddedResource Include="Documents\Assets\noto-naskh-arabic-bold.ttf" />
 
+    <!-- The brand faces of jamago.qa — Sora for headings, Inter for text — so the site visit report prints
+         in the same type as the website, on any machine. SIL Open Font License 1.1 — see Documents/Assets/fonts/OFL.txt. -->
+    <EmbeddedResource Include="Documents\Assets\fonts\*.ttf" />
+
     <!-- Static QR to www.jamago.qa, printed in the corner of the proposal pages.
          Pre-rendered rather than generated at run time: the URL never changes, so
          a build-time asset costs nothing and keeps a QR library out of the API. -->

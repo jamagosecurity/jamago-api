@@ -37,23 +37,34 @@ internal static class DocumentFonts
     /// </summary>
     internal static readonly string[] Body = [Fonts.Calibri, Arabic];
 
-    private static readonly bool Registered = RegisterArabic();
+    /// <summary>The website's text face (Inter), embedded, with the Arabic face behind it.</summary>
+    internal static readonly string[] BrandText = ["Inter", Arabic];
 
-    /// <summary>Called before laying out a document that sets <see cref="Arabic"/>
+    /// <summary>The website's heading face (Sora), embedded, with Inter and the Arabic face behind it.</summary>
+    internal static readonly string[] BrandHead = ["Sora", "Inter", Arabic];
+
+    private static readonly bool Registered = RegisterFonts();
+
+    /// <summary>Called before laying out a document that sets <see cref="Arabic"/> or a brand face
     /// on anything. Registration happens once, on the first call.</summary>
     internal static void EnsureRegistered() => _ = Registered;
 
-    private static bool RegisterArabic()
+    /// <summary>The Arabic face and the brand faces, from the assembly.</summary>
+    private static bool RegisterFonts()
     {
         var loaded = false;
 
-        foreach (var name in (string[])
+        var assembly = Assembly.GetExecutingAssembly();
+        var brand = assembly.GetManifestResourceNames()
+            .Where(n => n.StartsWith("Jama.Infrastructure.Documents.Assets.fonts.", StringComparison.Ordinal)
+                        && n.EndsWith(".ttf", StringComparison.Ordinal));
+        foreach (var name in ((string[])
                  [
                      "Jama.Infrastructure.Documents.Assets.noto-naskh-arabic-regular.ttf",
                      "Jama.Infrastructure.Documents.Assets.noto-naskh-arabic-bold.ttf",
-                 ])
+                 ]).Concat(brand))
         {
-            using var stream = Assembly.GetExecutingAssembly().GetManifestResourceStream(name);
+            using var stream = assembly.GetManifestResourceStream(name);
             if (stream is null) continue;
 
             FontManager.RegisterFont(stream);
