@@ -727,7 +727,8 @@ public sealed class GetSiteVisitPdfHandler(IApplicationDbContext db, ICurrentUse
 {
     public async Task<ApiResult<SiteVisitFile>> Handle(GetSiteVisitPdfQuery r, CancellationToken ct)
     {
-        if (!SiteVisitRules.CanManage(user)) return ApiResult<SiteVisitFile>.Failure("Site visit not found.");
+        // Every staff member may preview and download the report PDF (2026-12-21).
+        if (!SiteVisitRules.CanRead(user)) return ApiResult<SiteVisitFile>.Failure("Site visit not found.");
         var v = await SiteVisitRules.LoadAsync(db, r.Id, ct);
         if (v is null) return ApiResult<SiteVisitFile>.Failure("Site visit not found.");
         var bytes = await pdf.GenerateAsync(v, ct);

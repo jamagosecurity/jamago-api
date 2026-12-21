@@ -37,7 +37,7 @@ public sealed class SiteVisits : EndpointGroupBase
             .MapPut(UpdateMedia, "media/{mediaId:guid}", permission: access)
             .MapPost(Transcribe, "media/{mediaId:guid}/transcribe", permission: access)
             .MapDelete(DeleteMedia, "media/{mediaId:guid}", permission: access)
-            .MapGet(Pdf, "{id:guid}/pdf", permission: Permissions.SiteVisitManage);
+            .MapGet(Pdf, "{id:guid}/pdf", permission: AuthorizationPolicies.SiteVisitRead);
     }
 
     private static IResult Reply<T>(ApiResult<T> r) => r.Succeeded ? Results.Ok(r) : Results.BadRequest(r);
