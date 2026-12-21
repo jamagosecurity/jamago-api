@@ -54,7 +54,9 @@ public static class AuthorizationPolicies
     /// </summary>
     public const string ContractRead = "contract.read";
 
-    /// <summary>Site visit reports: any technician (they all survey sites), or an account holding sitevisit.work or
-    /// sitevisit.manage. Whose reports each person sees is decided per request.</summary>
+    /// <summary>Browsing reports and their media is available to every staff member and survey worker.</summary>
+    public const string SiteVisitRead = "sitevisit.read";
+
+    /// <summary>Working on reports requires a technician, an administrator or a site visit grant.</summary>
     public const string SiteVisitAccess = "sitevisit.access";
 }

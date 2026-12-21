@@ -11,8 +11,7 @@ public sealed record SiteVisitAreaBody(string? Name, int? SortOrder);
 public sealed record SiteVisitTranscriptBody(string? Transcript);
 
 /// <summary>
-/// Site visit reports. Technicians fill them in on their phones and see only their own; the office (sitevisit.manage)
-/// sees every report and is the only one who can download the PDF.
+/// Staff and technicians can browse site visit reports and media. PDF exports require the management grant.
 /// </summary>
 public sealed class SiteVisits : EndpointGroupBase
 {
@@ -20,8 +19,8 @@ public sealed class SiteVisits : EndpointGroupBase
     {
         const string access = AuthorizationPolicies.SiteVisitAccess;
         app.MapGroup(this)
-            .MapGet(List, permission: access)
-            .MapGet(Get, "{id:guid}", permission: access)
+            .MapGet(List, permission: AuthorizationPolicies.SiteVisitRead)
+            .MapGet(Get, "{id:guid}", permission: AuthorizationPolicies.SiteVisitRead)
             .MapPost(Create, permission: access)
             .MapPut(Update, "{id:guid}", permission: access)
             .MapPost(Submit, "{id:guid}/submit", permission: access)
@@ -34,7 +33,7 @@ public sealed class SiteVisits : EndpointGroupBase
             .MapPut(UpdateItem, "{id:guid}/items/{itemId:guid}", permission: access)
             .MapDelete(DeleteItem, "{id:guid}/items/{itemId:guid}", permission: access)
             .MapPost(Upload, "{id:guid}/media", permission: access, allowFileUpload: true)
-            .MapGet(OpenMedia, "media/{mediaId:guid}", permission: access)
+            .MapGet(OpenMedia, "media/{mediaId:guid}", permission: AuthorizationPolicies.SiteVisitRead)
             .MapPut(UpdateMedia, "media/{mediaId:guid}", permission: access)
             .MapPost(Transcribe, "media/{mediaId:guid}/transcribe", permission: access)
             .MapDelete(DeleteMedia, "media/{mediaId:guid}", permission: access)

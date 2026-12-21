@@ -59,15 +59,14 @@ public static class SiteVisitRules
     public static bool CanManage(ICurrentUser user) =>
         user.Role == Roles.Admin || user.IsSuperAdmin || user.Has(Permissions.SiteVisitManage);
 
-    public static bool CanUse(ICurrentUser user) =>
+    public static bool CanWork(ICurrentUser user) =>
         CanManage(user) || user.Role == Roles.Technician || user.Has(Permissions.SiteVisitWork);
 
-    /// <summary>Everyone who works on site visits sees every report. Editing stays with the owner (draft) and the office.</summary>
-    public static bool CanSee(ICurrentUser user, SiteVisit visit) => CanUse(user);
+    public static bool CanRead(ICurrentUser user) => user.Role == Roles.Staff || CanWork(user);
 
     /// <summary>The technician edits his report until he submits it; the office can always correct one.</summary>
     public static bool CanEdit(ICurrentUser user, SiteVisit visit) =>
-        CanManage(user) || (visit.CreatedById == user.UserId && visit.Status == Draft);
+        CanManage(user) || (CanWork(user) && visit.CreatedById == user.UserId && visit.Status == Draft);
 
     public static string? Clean(string? value, int max)
     {
@@ -161,7 +160,7 @@ public sealed class GetSiteVisitsHandler(IApplicationDbContext db, ICurrentUser 
 {
     public async Task<ApiResult<IReadOnlyList<SiteVisitBriefDto>>> Handle(GetSiteVisitsQuery r, CancellationToken ct)
     {
-        if (!SiteVisitRules.CanUse(user)) return ApiResult<IReadOnlyList<SiteVisitBriefDto>>.Failure("Not available.");
+        if (!SiteVisitRules.CanRead(user)) return ApiResult<IReadOnlyList<SiteVisitBriefDto>>.Failure("Not available.");
         var q = db.SiteVisits.AsNoTracking();
         if (r.MineOnly) q = q.Where(v => v.CreatedById == user.UserId);
         if (SiteVisitRules.Pick(r.Status, [SiteVisitRules.Draft, SiteVisitRules.Submitted]) is { } status) q = q.Where(v => v.Status == status);
@@ -176,6 +175,7 @@ public sealed class GetSiteVisitsHandler(IApplicationDbContext db, ICurrentUser 
         }
 
         var canManage = SiteVisitRules.CanManage(user);
+        var canWork = SiteVisitRules.CanWork(user);
         var me = user.UserId;
         var rows = await q.OrderByDescending(v => v.CreatedAt).Take(300)
             .Select(v => new SiteVisitBriefDto(
@@ -200,7 +200,7 @@ public sealed class GetSiteVisitsHandler(IApplicationDbContext db, ICurrentUser 
                 + (v.Items.Any(i => i.Section == "Material" && i.Quantity > 0) ? 1 : 0)
                 + (v.Items.Any(i => i.Section == "Manpower" && i.Quantity > 0 && i.Days > 0) ? 1 : 0)
                 + (!string.IsNullOrEmpty(v.EngineerName) && v.Media.Any(m => m.Kind == "Signature" && m.Role == "Engineer") ? 1 : 0),
-                canManage || (v.CreatedById == me && v.Status == SiteVisitRules.Draft)))
+                canManage || (canWork && v.CreatedById == me && v.Status == SiteVisitRules.Draft)))
             .ToListAsync(ct);
         return ApiResult<IReadOnlyList<SiteVisitBriefDto>>.Success(rows);
     }
@@ -213,7 +213,7 @@ public sealed class GetSiteVisitHandler(IApplicationDbContext db, ICurrentUser u
     public async Task<ApiResult<SiteVisitDto>> Handle(GetSiteVisitQuery r, CancellationToken ct)
     {
         var v = await SiteVisitRules.LoadAsync(db, r.Id, ct);
-        if (v is null || !SiteVisitRules.CanSee(user, v)) return ApiResult<SiteVisitDto>.Failure("Site visit not found.");
+        if (v is null || !SiteVisitRules.CanRead(user)) return ApiResult<SiteVisitDto>.Failure("Site visit not found.");
         return ApiResult<SiteVisitDto>.Success(SiteVisitRules.ToDto(v, user));
     }
 }
@@ -226,7 +226,7 @@ public sealed class GetSiteVisitMediaHandler(IApplicationDbContext db, ICurrentU
     public async Task<ApiResult<SiteVisitFile>> Handle(GetSiteVisitMediaQuery r, CancellationToken ct)
     {
         var m = await db.SiteVisitMedia.AsNoTracking().Include(x => x.SiteVisit).FirstOrDefaultAsync(x => x.Id == r.MediaId, ct);
-        if (m is null || !SiteVisitRules.CanSee(user, m.SiteVisit)) return ApiResult<SiteVisitFile>.Failure("File not found.");
+        if (m is null || !SiteVisitRules.CanRead(user)) return ApiResult<SiteVisitFile>.Failure("File not found.");
         var stream = await storage.OpenReadAsync(m.StorageKey, ct);
         if (stream is null) return ApiResult<SiteVisitFile>.Failure("The file is missing.");
         var ext = Path.GetExtension(m.StorageKey);
@@ -243,7 +243,7 @@ public sealed class CreateSiteVisitHandler(IApplicationDbContext db, ICurrentUse
 {
     public async Task<ApiResult<SiteVisitDto>> Handle(CreateSiteVisitCommand r, CancellationToken ct)
     {
-        if (!SiteVisitRules.CanUse(user)) return ApiResult<SiteVisitDto>.Failure("You cannot make site visit reports.");
+        if (!SiteVisitRules.CanWork(user)) return ApiResult<SiteVisitDto>.Failure("You cannot make site visit reports.");
         var now = clock.GetUtcNow().UtcDateTime;
         var next = await db.NextSequenceValueAsync(DocumentSequences.SiteVisitNumbers, ct);
         var v = new SiteVisit
@@ -291,7 +291,7 @@ public sealed class UpdateSiteVisitHandler(IApplicationDbContext db, ICurrentUse
     public async Task<ApiResult<SiteVisitDto>> Handle(UpdateSiteVisitCommand r, CancellationToken ct)
     {
         var v = await SiteVisitRules.LoadAsync(db, r.Id, ct);
-        if (v is null || !SiteVisitRules.CanSee(user, v)) return ApiResult<SiteVisitDto>.Failure("Site visit not found.");
+        if (v is null || !SiteVisitRules.CanWork(user)) return ApiResult<SiteVisitDto>.Failure("Site visit not found.");
         if (!SiteVisitRules.CanEdit(user, v)) return ApiResult<SiteVisitDto>.Failure("This report has been submitted. Ask the office to send it back to you.");
 
         v.VisitDate = r.VisitDate ?? v.VisitDate;
@@ -326,7 +326,7 @@ public sealed class SetSiteVisitStatusHandler(IApplicationDbContext db, ICurrent
     public async Task<ApiResult<SiteVisitDto>> Handle(SetSiteVisitStatusCommand r, CancellationToken ct)
     {
         var v = await SiteVisitRules.LoadAsync(db, r.Id, ct);
-        if (v is null || !SiteVisitRules.CanSee(user, v)) return ApiResult<SiteVisitDto>.Failure("Site visit not found.");
+        if (v is null || !SiteVisitRules.CanWork(user)) return ApiResult<SiteVisitDto>.Failure("Site visit not found.");
         if (r.Submit)
         {
             if (!SiteVisitRules.CanEdit(user, v)) return ApiResult<SiteVisitDto>.Failure("This report is already submitted.");
@@ -356,7 +356,7 @@ public sealed class DeleteSiteVisitHandler(IApplicationDbContext db, ICurrentUse
     public async Task<ApiResult<bool>> Handle(DeleteSiteVisitCommand r, CancellationToken ct)
     {
         var v = await SiteVisitRules.LoadAsync(db, r.Id, ct);
-        if (v is null || !SiteVisitRules.CanSee(user, v)) return ApiResult<bool>.Failure("Site visit not found.");
+        if (v is null || !SiteVisitRules.CanWork(user)) return ApiResult<bool>.Failure("Site visit not found.");
         // A technician may throw away his own unfinished draft; anything submitted is the office's to delete.
         if (!SiteVisitRules.CanManage(user) && v.CreatedById != user.UserId)
             return ApiResult<bool>.Failure("Only the technician who made this report, or the office, can delete it.");
@@ -380,7 +380,7 @@ public sealed class SaveSiteVisitAreaHandler(IApplicationDbContext db, ICurrentU
     public async Task<ApiResult<SiteVisitDto>> Handle(SaveSiteVisitAreaCommand r, CancellationToken ct)
     {
         var v = await SiteVisitRules.LoadAsync(db, r.VisitId, ct);
-        if (v is null || !SiteVisitRules.CanSee(user, v)) return ApiResult<SiteVisitDto>.Failure("Site visit not found.");
+        if (v is null || !SiteVisitRules.CanWork(user)) return ApiResult<SiteVisitDto>.Failure("Site visit not found.");
         if (!SiteVisitRules.CanEdit(user, v)) return ApiResult<SiteVisitDto>.Failure("This report has been submitted.");
         var name = SiteVisitRules.Clean(r.Name, 100);
         if (name is null) return ApiResult<SiteVisitDto>.Failure("Name the floor or area.");
@@ -420,7 +420,7 @@ public sealed class DeleteSiteVisitAreaHandler(IApplicationDbContext db, ICurren
     public async Task<ApiResult<SiteVisitDto>> Handle(DeleteSiteVisitAreaCommand r, CancellationToken ct)
     {
         var v = await SiteVisitRules.LoadAsync(db, r.VisitId, ct);
-        if (v is null || !SiteVisitRules.CanSee(user, v)) return ApiResult<SiteVisitDto>.Failure("Site visit not found.");
+        if (v is null || !SiteVisitRules.CanWork(user)) return ApiResult<SiteVisitDto>.Failure("Site visit not found.");
         if (!SiteVisitRules.CanEdit(user, v)) return ApiResult<SiteVisitDto>.Failure("This report has been submitted.");
         var area = v.Areas.FirstOrDefault(a => a.Id == r.AreaId);
         if (area is null) return ApiResult<SiteVisitDto>.Failure("Floor not found.");
@@ -467,7 +467,7 @@ public sealed class SaveSiteVisitItemHandler(IApplicationDbContext db, ICurrentU
     {
         static ApiResult<SiteVisitItemDto> Fail(string m) => ApiResult<SiteVisitItemDto>.Failure(m);
         var v = await SiteVisitRules.LoadAsync(db, r.VisitId, ct);
-        if (v is null || !SiteVisitRules.CanSee(user, v)) return Fail("Site visit not found.");
+        if (v is null || !SiteVisitRules.CanWork(user)) return Fail("Site visit not found.");
         if (!SiteVisitRules.CanEdit(user, v)) return Fail("This report has been submitted.");
 
         var now = clock.GetUtcNow().UtcDateTime;
@@ -527,7 +527,7 @@ public sealed class DeleteSiteVisitItemHandler(IApplicationDbContext db, ICurren
     public async Task<ApiResult<bool>> Handle(DeleteSiteVisitItemCommand r, CancellationToken ct)
     {
         var v = await SiteVisitRules.LoadAsync(db, r.VisitId, ct);
-        if (v is null || !SiteVisitRules.CanSee(user, v)) return ApiResult<bool>.Failure("Site visit not found.");
+        if (v is null || !SiteVisitRules.CanWork(user)) return ApiResult<bool>.Failure("Site visit not found.");
         if (!SiteVisitRules.CanEdit(user, v)) return ApiResult<bool>.Failure("This report has been submitted.");
         var item = v.Items.FirstOrDefault(i => i.Id == r.ItemId);
         if (item is null) return ApiResult<bool>.Failure("Item not found.");
@@ -573,7 +573,7 @@ public sealed class UploadSiteVisitMediaHandler(IApplicationDbContext db, ICurre
         if (r.Size > (kind == "Voice" ? MaxVoice : MaxPhoto)) return Fail("The file is too big.");
 
         var v = await SiteVisitRules.LoadAsync(db, r.VisitId, ct);
-        if (v is null || !SiteVisitRules.CanSee(user, v)) return Fail("Site visit not found.");
+        if (v is null || !SiteVisitRules.CanWork(user)) return Fail("Site visit not found.");
         if (!SiteVisitRules.CanEdit(user, v)) return Fail("This report has been submitted.");
         string? role = null;
         if (kind == "Signature")
@@ -650,7 +650,7 @@ public sealed class UpdateSiteVisitMediaHandler(IApplicationDbContext db, ICurre
     public async Task<ApiResult<SiteVisitMediaDto>> Handle(UpdateSiteVisitMediaCommand r, CancellationToken ct)
     {
         var m = await db.SiteVisitMedia.Include(x => x.SiteVisit).FirstOrDefaultAsync(x => x.Id == r.MediaId, ct);
-        if (m is null || !SiteVisitRules.CanSee(user, m.SiteVisit)) return ApiResult<SiteVisitMediaDto>.Failure("File not found.");
+        if (m is null || !SiteVisitRules.CanWork(user)) return ApiResult<SiteVisitMediaDto>.Failure("File not found.");
         if (!SiteVisitRules.CanEdit(user, m.SiteVisit)) return ApiResult<SiteVisitMediaDto>.Failure("This report has been submitted.");
         if (m.Kind != "Voice") return ApiResult<SiteVisitMediaDto>.Failure("Only a voice note has text.");
         m.Transcript = SiteVisitRules.Clean(r.Transcript, 8000);
@@ -681,7 +681,7 @@ public sealed class TranscribeSiteVisitMediaHandler(IApplicationDbContext db, IC
     public async Task<ApiResult<SiteVisitMediaDto>> Handle(TranscribeSiteVisitMediaCommand r, CancellationToken ct)
     {
         var m = await db.SiteVisitMedia.Include(x => x.SiteVisit).FirstOrDefaultAsync(x => x.Id == r.MediaId, ct);
-        if (m is null || !SiteVisitRules.CanSee(user, m.SiteVisit)) return ApiResult<SiteVisitMediaDto>.Failure("File not found.");
+        if (m is null || !SiteVisitRules.CanWork(user)) return ApiResult<SiteVisitMediaDto>.Failure("File not found.");
         if (!SiteVisitRules.CanEdit(user, m.SiteVisit)) return ApiResult<SiteVisitMediaDto>.Failure("This report has been submitted.");
         if (m.Kind != "Voice") return ApiResult<SiteVisitMediaDto>.Failure("Only a voice note can be written out.");
         if (!transcriber.Enabled) return ApiResult<SiteVisitMediaDto>.Failure("Voice-to-text is not set up on this server yet.");
@@ -702,7 +702,7 @@ public sealed class DeleteSiteVisitMediaHandler(IApplicationDbContext db, ICurre
     public async Task<ApiResult<bool>> Handle(DeleteSiteVisitMediaCommand r, CancellationToken ct)
     {
         var m = await db.SiteVisitMedia.Include(x => x.SiteVisit).FirstOrDefaultAsync(x => x.Id == r.MediaId, ct);
-        if (m is null || !SiteVisitRules.CanSee(user, m.SiteVisit)) return ApiResult<bool>.Failure("File not found.");
+        if (m is null || !SiteVisitRules.CanWork(user)) return ApiResult<bool>.Failure("File not found.");
         if (!SiteVisitRules.CanEdit(user, m.SiteVisit)) return ApiResult<bool>.Failure("This report has been submitted.");
         db.SiteVisitMedia.Remove(m);
         SiteVisitRules.Touch(m.SiteVisit, user, clock);
