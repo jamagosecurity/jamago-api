@@ -2942,6 +2942,9 @@ namespace Jama.Infrastructure.Data.Migrations
                         .HasMaxLength(60)
                         .HasColumnType("character varying(60)");
 
+                    b.Property<string>("ReportNote")
+                        .HasColumnType("text");
+
                     b.Property<string>("SiteAddress")
                         .HasMaxLength(500)
                         .HasColumnType("character varying(500)");

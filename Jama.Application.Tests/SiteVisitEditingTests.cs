@@ -1,3 +1,4 @@
+using Jama.Application.Common.Models;
 using Jama.Application.Common;
 using Jama.Application.Common.Interfaces;
 using Jama.Application.SiteVisits;
@@ -127,5 +128,38 @@ public class SiteVisitEditingTests
             .Handle(new SetSiteVisitPhotoFrameCommand(photo.Id, 90, 1, 0.5, 0.5), default)).Succeeded);
         Assert.True((await new SetSiteVisitPhotoFrameHandler(db, Office, TimeProvider.System)
             .Handle(new SetSiteVisitPhotoFrameCommand(photo.Id, 90, 1, 0.5, 0.5), default)).Succeeded);
+    }
+
+    // ===== The report's Note =====
+
+    private static Task<ApiResult<SiteVisitDto>> UpdateNote(ApplicationDbContext db, Guid id, string? note) =>
+        new UpdateSiteVisitHandler(db, MakerUser, TimeProvider.System)
+            .Handle(new UpdateSiteVisitCommand { Id = id, CustomerName = "Test Site", ReportNote = note }, default);
+
+    [Fact]
+    public async Task A_new_report_shows_the_standard_note_points()
+    {
+        var (db, v, _, _, _, _) = await Seed();
+        var r = await UpdateNote(db, v.Id, null);
+        Assert.Equal(SiteVisitRules.DefaultReportNote, r.Data!.ReportNote);
+        Assert.Equal(4, SiteVisitRules.ReportNotePoints(new SiteVisit()).Count);
+    }
+
+    [Fact]
+    public async Task The_note_can_be_changed_left_alone_or_removed()
+    {
+        var (db, v, _, _, _, _) = await Seed();
+        Assert.Equal("Point A\nPoint B", (await UpdateNote(db, v.Id, " Point A\r\nPoint B ")).Data!.ReportNote);
+        Assert.Equal("Point A\nPoint B", (await UpdateNote(db, v.Id, null)).Data!.ReportNote); // other edits keep it
+        var cleared = await UpdateNote(db, v.Id, "");
+        Assert.Equal("", cleared.Data!.ReportNote);
+        Assert.Empty(SiteVisitRules.ReportNotePoints(new SiteVisit { ReportNote = "" }));
+    }
+
+    [Fact]
+    public void Note_points_drop_typed_bullets_and_blank_lines()
+    {
+        var points = SiteVisitRules.ReportNotePoints(new SiteVisit { ReportNote = "*  First\n\n- Second\n• Third\n   " });
+        Assert.Equal(["First", "Second", "Third"], points);
     }
 }

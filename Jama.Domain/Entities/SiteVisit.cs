@@ -30,6 +30,12 @@ public class SiteVisit : BaseEntity
     /// <summary>7 — Notes, as JSON: [{ "text": "...", "done": true }].</summary>
     public string NotesJson { get; set; } = "[]";
 
+    /// <summary>
+    /// The "Note" printed on the report, one point per line (terms-and-conditions style). Null means the standard
+    /// points; an empty string means no note.
+    /// </summary>
+    public string? ReportNote { get; set; }
+
     /// <summary>Sign-off names; the signatures are <see cref="SiteVisitMedia"/> of kind Signature.</summary>
     public string? EngineerName { get; set; }
     public string? CustomerRepName { get; set; }

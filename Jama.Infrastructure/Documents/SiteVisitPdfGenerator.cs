@@ -86,17 +86,8 @@ internal sealed class SiteVisitPdfGenerator(IFileStorage storage) : ISiteVisitPd
                     if (model.Shows("stock")) col.Item().EnsureSpace(130).Element(c => StockSection(c, model));
                     if (model.Shows("materials")) col.Item().EnsureSpace(130).Element(c => MaterialSection(c, model));
                     if (model.Shows("manpower")) col.Item().EnsureSpace(130).Element(c => ManpowerSection(c, model));
-                    if (model.Shows("photos"))
-                        col.Item().Column(ph =>
-                        {
-                            // The photo pages start on a fresh page, unless they are the first thing in the report.
-                            // Break and section share one item, so no gap is left at the top of the new page.
-                            if (model.Num("photos") > 1) ph.Item().PageBreak();
-                            ph.Item().Element(c => PhotoRecord(c, model));
-                        });
-                    // The report closes the way the form on the phone does: the notes, then the signatures last.
-                    if (model.Shows("notes")) col.Item().EnsureSpace(130).Element(c => NotesSection(c, model));
-                    if (model.Shows("fieldnotes")) col.Item().EnsureSpace(130).Element(c => FieldNotesSection(c, model));
+                    // The report closes with the Note, then the signatures last. The staff to-do list never goes in the PDF.
+                    if (model.Shows("note")) col.Item().EnsureSpace(130).Element(c => ReportNoteSection(c, model));
                     if (model.Shows("sign"))
                         col.Item().ShowEntire().Element(c => Sectioned(c, model.Num("sign"), "Sign-off", "Engineer / technician and customer",
                             sign => sign.Item().Element(x => SignOff(x, model))));
@@ -198,7 +189,7 @@ internal sealed class SiteVisitPdfGenerator(IFileStorage storage) : ISiteVisitPd
             if (F(v.Phone) is { } phone) rows.Add((PhoneIcon, "PHONE", phone, null));
             if (F(v.Email) is { } email) rows.Add((MailIcon, "EMAIL", email, $"mailto:{email}"));
             if (F(v.SiteAddress) is { } address) rows.Add((PinIcon, "SITE ADDRESS", address, null));
-            if (F(v.BuildingFloor) is { } building) rows.Add((BuildingIcon, "BUILDING / FLOOR", building, null));
+            if (F(v.BuildingFloor) is { } building) rows.Add((BuildingIcon, "BUILDING CONFIGURATION", building, null));
             if (F(v.MapPin) is { } pin)
                 rows.Add(pin.StartsWith("http", StringComparison.OrdinalIgnoreCase)
                     ? (MapIcon, "LOCATION", "Open in Google Maps", pin)
@@ -235,10 +226,8 @@ internal sealed class SiteVisitPdfGenerator(IFileStorage storage) : ISiteVisitPd
                 ("stock", Items("Stock").Any(i => Filled(i) || !string.IsNullOrWhiteSpace(i.Name))),
                 ("materials", FilledItems("Material").Count > 0),
                 ("manpower", FilledItems("Manpower").Count > 0),
-                ("photos", v.Items.Any(i => Photos(i).Count > 0)),
                 // Staff notes stay out of the client's copy.
-                ("notes", !ForClient && SiteVisitRules.ReadNotes(v.NotesJson).Any(n => !string.IsNullOrWhiteSpace(n.Text))),
-                ("fieldnotes", !ForClient && v.Items.Any(HasFieldNotes)),
+                ("note", SiteVisitRules.ReportNotePoints(v).Count > 0),
                 ("sign", HasSignOff),
             };
             var n = 0;
@@ -255,9 +244,6 @@ internal sealed class SiteVisitPdfGenerator(IFileStorage storage) : ISiteVisitPd
             Visit.Media.Where(m => m.ItemId == item.Id && m.Kind == "Photo").OrderBy(m => m.CreatedAt)
                 .Select(m => Squares.GetValueOrDefault(m.Id) ?? Images.GetValueOrDefault(m.Id)).FirstOrDefault(i => i is not null);
         public int PhotoCount(SiteVisitItem item) => Visit.Media.Count(m => m.ItemId == item.Id && m.Kind == "Photo");
-        public List<(SiteVisitMedia Media, Image Image)> Photos(SiteVisitItem item) =>
-            Visit.Media.Where(m => m.ItemId == item.Id && m.Kind == "Photo").OrderBy(m => m.CreatedAt)
-                .Where(m => Images.ContainsKey(m.Id)).Select(m => (m, Images[m.Id])).ToList();
 
         public List<SiteVisitArea> Areas { get; } = v.Areas.OrderBy(a => a.SortOrder).ThenBy(a => a.CreatedAt).ToList();
 
@@ -286,8 +272,6 @@ internal sealed class SiteVisitPdfGenerator(IFileStorage storage) : ISiteVisitPd
             return string.Join(" · ", new[] { floor, item.Name }.Where(x => !string.IsNullOrWhiteSpace(x)));
         }
 
-        public bool HasFieldNotes(SiteVisitItem item) =>
-            !string.IsNullOrWhiteSpace(item.Notes);
         public Image? Signature(string role) =>
             Visit.Media.Where(m => m.Kind == "Signature" && m.Role == role).OrderByDescending(m => m.CreatedAt)
                 .Select(m => Squares.GetValueOrDefault(m.Id) ?? Images.GetValueOrDefault(m.Id)).FirstOrDefault(i => i is not null);
@@ -590,10 +574,6 @@ internal sealed class SiteVisitPdfGenerator(IFileStorage storage) : ISiteVisitPd
             [(cam.BrandModel, null, false)],
             m.ForClient ? null : cam.Notes);
 
-    /// <summary>
-    /// The one photo tile used everywhere, the same as the Photo Record so 9 fit on a page: the square photo,
-    /// its label and name, then one small line of details. Notes are printed in full under Field notes.
-    /// </summary>
     /// <summary>A square photo card: the photo, then its caption.</summary>
     private static void PhotoTile(IContainer c, Model m, SiteVisitItem item, string pill, string pillColor,
         IReadOnlyList<(string? Text, string? Color, bool Bold)> facts, string? title,
@@ -820,81 +800,20 @@ internal sealed class SiteVisitPdfGenerator(IFileStorage storage) : ISiteVisitPd
             items.Select(i => new[] { null, i.Name, Qty(i.Quantity), Qty(i.Days), i.Remarks }).ToList(), 0));
     });
 
-    private static void NotesSection(IContainer c, Model m) => Sectioned(c, m.Num("notes"), "Notes", "Tick when done", col =>
+    /// <summary>The report's Note: its points as bullets, terms-and-conditions style, in both the staff and client copy.</summary>
+    private static void ReportNoteSection(IContainer c, Model m) => Sectioned(c, m.Num("note"), "Note", null, col =>
     {
-        var notes = SiteVisitRules.ReadNotes(m.Visit.NotesJson).Where(n => !string.IsNullOrWhiteSpace(n.Text)).ToList();
-        col.Item().PaddingTop(10).Border(0.8f).BorderColor(Line).CornerRadius(6).PaddingHorizontal(16).PaddingVertical(10).Column(b =>
+        var points = SiteVisitRules.ReportNotePoints(m.Visit);
+        col.Item().PaddingTop(10).Border(0.8f).BorderColor(Line).CornerRadius(6).PaddingHorizontal(16).PaddingVertical(12).Column(b =>
         {
-            b.Spacing(9);
-            for (var i = 0; i < notes.Count; i++)
-            {
-                var note = i < notes.Count ? notes[i] : null;
+            b.Spacing(8);
+            foreach (var point in points)
                 b.Item().Row(r =>
                 {
-                    var box = r.ConstantItem(11).Height(11).Border(0.9f).BorderColor(note?.Done == true ? Good : "8C9AB3").CornerRadius(2);
-                    if (note?.Done == true) box.Background(Good).Padding(1).Svg(TickSvg);
-                    r.RelativeItem().PaddingLeft(10).BorderBottom(0.8f).BorderColor("A9B9D6").PaddingBottom(1)
-                        .Text(note?.Text ?? " ").FontSize(8.5f).FontColor(Ink);
+                    r.ConstantItem(5).PaddingTop(4.2f).Height(5).Background(Orange).CornerRadius(2.5f);
+                    r.RelativeItem().PaddingLeft(9).Text(point).FontSize(8.8f).FontColor(Ink).LineHeight(1.35f);
                 });
-            }
         });
-    });
-
-    /// <summary>
-    /// Every typed note in full, against the camera or row it belongs to. Voice notes are for the staff only
-    /// and never go in the PDF.
-    /// </summary>
-    private static void FieldNotesSection(IContainer c, Model m) => Sectioned(c, m.Num("fieldnotes"), "Field Notes", null, col =>
-    {
-        var order = new[] { "Camera", "Equipment", "Stock", "Material", "Manpower" };
-        var items = m.Visit.Items.Where(m.HasFieldNotes)
-            .OrderBy(i => Array.IndexOf(order, i.Section))
-            .ThenBy(i => i.Section == "Camera" ? m.Areas.FindIndex(a => a.Id == i.AreaId) : 0)
-            .ThenBy(i => i.SortOrder).ToList();
-        col.Item().PaddingTop(10).Border(0.8f).BorderColor(Line).CornerRadius(6).Table(t =>
-        {
-            t.ColumnsDefinition(cols => { cols.ConstantColumn(58); cols.RelativeColumn(1.3f); cols.RelativeColumn(3.4f); });
-            t.Header(h =>
-            {
-                foreach (var head in new[] { "REF", "WHERE", "WHAT WAS NOTED" })
-                    h.Cell().Background(Blue).PaddingVertical(7).PaddingHorizontal(8).Text(head).FontSize(7.5f).Bold().FontColor(Colors.White).LetterSpacing(0.06f);
-            });
-            var r = 0;
-            foreach (var item in items)
-            {
-                var bg = r++ % 2 == 0 ? BlueSoft : "FFFFFF";
-                t.Cell().Background(bg).BorderTop(0.6f).BorderColor("DCE4F2").Padding(7).Text(m.Refs.GetValueOrDefault(item.Id, "")).FontSize(7.5f).Bold().FontColor(Navy);
-                t.Cell().Background(bg).BorderTop(0.6f).BorderColor("DCE4F2").Padding(7).Text(m.Where(item)).FontSize(8).FontColor(Ink).SemiBold();
-                t.Cell().Background(bg).BorderTop(0.6f).BorderColor("DCE4F2").Padding(7).Text(item.Notes!.Trim()).FontSize(8).FontColor(Ink);
-            }
-        });
-    });
-
-    /// <summary>The photo log: every photo taken, 16 to a page, captioned with where and when it was taken.</summary>
-    private static void PhotoRecord(IContainer c, Model m) => Sectioned(c, m.Num("photos"), "Photo Record", "Every photo taken on this visit", col =>
-    {
-        var order = new[] { "Camera", "Equipment", "Stock", "Material", "Manpower" };
-        var shots = m.Visit.Items
-            .OrderBy(i => Array.IndexOf(order, i.Section))
-            .ThenBy(i => i.Section == "Camera" ? m.Areas.FindIndex(a => a.Id == i.AreaId) : 0)
-            .ThenBy(i => i.SortOrder)
-            .SelectMany(i =>
-            {
-                var photos = m.Photos(i);
-                return photos.Select((p, k) => (Item: i, p.Media, p.Image, No: k + 1, Of: photos.Count));
-            }).ToList();
-        // Sixteen to a page: four across, four rows, square photos.
-        col.Item().Element(x => Grid(x, shots, (cell, s) =>
-            cell.Border(0.8f).BorderColor(Line).CornerRadius(6).Column(card =>
-            {
-                var square = m.Squares.GetValueOrDefault(s.Media.Id);
-                card.Item().AspectRatio(1).Background(BlueSoft).AlignCenter().AlignMiddle()
-                    .Image(square ?? s.Image).FitArea();
-                card.Item().Element(e => Caption(e, m.Refs.GetValueOrDefault(s.Item.Id, ""), s.Item.Section == "Camera" ? Blue : Orange,
-                    s.Of > 1 ? $"{s.No}/{s.Of}" : null,
-                    t => t.Span($"{s.Media.CreatedAt.AddHours(3):dd MMM, HH:mm}"),
-                    m.Where(s.Item), null));
-            })));
     });
 
     private static void SignOff(IContainer c, Model m) => c.ShowEntire().Row(row =>

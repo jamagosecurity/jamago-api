@@ -30,7 +30,7 @@ public sealed record SiteVisitDto(
     IReadOnlyList<SiteVisitNote> Notes, string? EngineerName, string? CustomerRepName,
     SiteVisitMediaDto? EngineerSignature, SiteVisitMediaDto? CustomerSignature,
     string CreatedByName, DateTime CreatedAt, DateTime? UpdatedAt, string? UpdatedByName, DateTime? SubmittedAt,
-    IReadOnlyList<SiteVisitAreaDto> Areas, IReadOnlyList<SiteVisitItemDto> Items, bool CanEdit, bool CanManage);
+    IReadOnlyList<SiteVisitAreaDto> Areas, IReadOnlyList<SiteVisitItemDto> Items, bool CanEdit, bool CanManage, string ReportNote);
 
 /// <summary>One card in the list. PartsDone counts the seven parts of the form ticked, with the same rules as the
 /// editor's ticks; CoverPhotoId is the first photo taken; CanDelete is the office, or the technician on his own draft.</summary>
@@ -82,6 +82,19 @@ public static class SiteVisitRules
     public static string? Pick(string? value, string[] allowed) =>
         allowed.FirstOrDefault(a => a.Equals((value ?? "").Trim(), StringComparison.OrdinalIgnoreCase));
 
+    /// <summary>The standard points of the report's Note, used until someone changes them on the report.</summary>
+    public const string DefaultReportNote =
+        "The Cameras listed in this report will be relocated to maximize the field of view (FOV) and reduce the number of cameras while meeting MOI requirements.\n" +
+        "The Existing Network Switches are MOI-approved and will be reused to reduce project costs. A total of 11 × 24-port PoE switches are already deployed on-site, while another 6 are listed in the delivery note but have not yet been deployed. Additional switches will be required to maintain a minimum of 20% spare ports and a maximum network cable distance of 90 meters per camera, as per MOI requirements.\n" +
+        "The Existing Wisenet NVR will not be reused, as 4 Dahua EVS (Enterprise Video Storage) units are already listed in the delivery note. However, an additional dedicated EVS unit will be required for failover to ensure system redundancy and recording reliability, as per MOI requirements.\n" +
+        "The Relocation of some cameras may vary depending on the limitations of the existing cable lengths and conduit routes on-site.";
+
+    public static string ReportNoteOf(SiteVisit v) => v.ReportNote ?? DefaultReportNote;
+
+    /// <summary>The Note as bullet points: one per line, any typed "*", "-" or "•" in front taken off.</summary>
+    public static IReadOnlyList<string> ReportNotePoints(SiteVisit v) =>
+        ReportNoteOf(v).Split('\n').Select(l => l.Trim().TrimStart('*', '-', '•').Trim()).Where(l => l.Length > 0).ToList();
+
     public static IReadOnlyList<SiteVisitNote> ReadNotes(string json)
     {
         try { return JsonSerializer.Deserialize<List<SiteVisitNote>>(json, Json) ?? []; }
@@ -107,7 +120,7 @@ public static class SiteVisitRules
                 i.Remarks, i.Notes, i.SortOrder,
                 media.Where(m => m.ItemId == i.Id && m.Kind == "Photo").Select(ToDto).ToList(),
                 media.Where(m => m.ItemId == i.Id && m.Kind == "Voice").Select(ToDto).ToList())).ToList(),
-            CanEdit(user, v), CanManage(user));
+            CanEdit(user, v), CanManage(user), ReportNoteOf(v));
     }
 
     /// <summary>The visit with its floors, rows and media: four small queries (tracking joins them up), never one wide join.</summary>
@@ -294,6 +307,8 @@ public sealed record UpdateSiteVisitCommand : IRequest<ApiResult<SiteVisitDto>>
     public IReadOnlyList<SiteVisitNote>? Notes { get; init; }
     public string? EngineerName { get; init; }
     public string? CustomerRepName { get; init; }
+    /// <summary>The report's Note, one point per line. Null leaves it as it is; empty removes it.</summary>
+    public string? ReportNote { get; init; }
 }
 
 public sealed class UpdateSiteVisitHandler(IApplicationDbContext db, ICurrentUser user, TimeProvider clock)
@@ -322,6 +337,11 @@ public sealed class UpdateSiteVisitHandler(IApplicationDbContext db, ICurrentUse
                 SiteVisitRules.Json);
         v.EngineerName = SiteVisitRules.Clean(r.EngineerName, 200);
         v.CustomerRepName = SiteVisitRules.Clean(r.CustomerRepName, 200);
+        if (r.ReportNote is not null)
+        {
+            var note = r.ReportNote.Replace("\r", "").Trim();
+            v.ReportNote = note.Length > 4000 ? note[..4000] : note;
+        }
         SiteVisitRules.Touch(v, user, clock);
         await db.SaveChangesAsync(ct);
         return ApiResult<SiteVisitDto>.Success(SiteVisitRules.ToDto(v, user));
