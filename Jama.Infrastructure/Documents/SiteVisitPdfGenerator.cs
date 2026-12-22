@@ -93,7 +93,7 @@ internal sealed class SiteVisitPdfGenerator(IFileStorage storage) : ISiteVisitPd
                     closing = noteLength <= 3000 ? closing.ShowEntire() : closing.EnsureSpace(130);
                     closing.Column(end =>
                     {
-                        end.Spacing(14);
+                        end.Spacing(10);
                         if (model.Shows("note")) end.Item().Element(c => ReportNoteSection(c, model));
                         end.Item().Element(c => Sectioned(c, model.Num("sign"), "Sign-off", "Engineer / technician and customer",
                             sign => sign.Item().Element(x => SignOff(x, model))));
@@ -524,24 +524,31 @@ internal sealed class SiteVisitPdfGenerator(IFileStorage storage) : ISiteVisitPd
     };
 
     /// <summary>A camera: the photo tile with type · condition · model under it.</summary>
-    private static void CameraTile(IContainer c, Model m, SiteVisitItem cam) =>
+    private static void CameraTile(IContainer c, Model m, SiteVisitItem cam, bool compact = false) =>
         PhotoTile(c, m, cam, m.Refs.GetValueOrDefault(cam.Id, ""), Blue,
             [(cam.Kind, Ink, true), (cam.Condition, ConditionColor(cam.Condition), true)],
             // The zone is the heading above, so the card names just the spot.
             string.IsNullOrWhiteSpace(cam.Name) ? null : cam.Name.Trim(),
             [(cam.BrandModel, null, false)],
-            m.ForClient ? null : cam.Notes);
+            m.ForClient ? null : cam.Notes, compact);
 
     /// <summary>A square photo card: the photo, then its caption.</summary>
     private static void PhotoTile(IContainer c, Model m, SiteVisitItem item, string pill, string pillColor,
         IReadOnlyList<(string? Text, string? Color, bool Bold)> facts, string? title,
-        IReadOnlyList<(string? Text, string? Color, bool Bold)> details, string? note = null) =>
+        IReadOnlyList<(string? Text, string? Color, bool Bold)> details, string? note = null, bool compact = false) =>
         c.Border(0.8f).BorderColor(Line).CornerRadius(6).Column(card =>
         {
             var photo = m.FirstPhoto(item);
-            card.Item().AspectRatio(1).Background(BlueSoft).AlignCenter().AlignMiddle().Element(x =>
+            // compact: the whole row has no photo, so a short "No photo" strip instead of an empty square.
+            var box = photo is null && compact ? card.Item().Height(40) : card.Item().AspectRatio(1);
+            box.Background(BlueSoft).AlignCenter().AlignMiddle().Element(x =>
             {
                 if (photo is not null) x.Image(photo).FitArea();
+                else if (compact) x.Row(n =>
+                {
+                    n.AutoItem().AlignMiddle().Width(16).Height(16).Svg(CameraSvg);
+                    n.AutoItem().AlignMiddle().PaddingLeft(5).Text("No photo").FontSize(7).FontColor("9FB0CF");
+                });
                 else x.Column(n =>
                 {
                     n.Item().AlignCenter().Width(22).Height(22).Svg(CameraSvg);
@@ -690,20 +697,38 @@ internal sealed class SiteVisitPdfGenerator(IFileStorage storage) : ISiteVisitPd
         var groups = areas.Select(a => (Name: a.Name, Cams: cameras.Where(x => x.AreaId == a.Id).ToList()))
             .Append((Name: "Other cameras", Cams: cameras.Where(x => !areas.Any(a => a.Id == x.AreaId)).ToList()))
             .Where(g => g.Cams.Count > 0).ToList();
+        static string Count(int n) => n == 1 ? "1 camera" : $"{n} cameras";
+
         var first = true;
-        foreach (var (name, cams) in groups)
+        foreach (var g in groups)
         {
-            var inOrder = cams.OrderBy(x => x.SortOrder).ThenBy(x => x.CreatedAt).ToList();
-            // The heading never sits alone at the foot of a page: it needs room for a row of cards under it.
-            // On a new page the zone's name comes again, marked "continued".
-            col.Item().PaddingTop(first ? 2 : 14).EnsureSpace(200).Decoration(d =>
+            var cams = g.Cams.OrderBy(x => x.SortOrder).ThenBy(x => x.CreatedAt).ToList();
+            var chunks = cams.Chunk(PerRow).ToList();
+            // A row where no camera has a photo prints short boxes instead of big empty squares, so the page is not wasted.
+            bool NoPhotos(SiteVisitItem[] row) => row.All(x => m.FirstPhoto(x) is null);
+            // Each zone starts on a new row under its own heading. The heading never sits alone at the foot of a
+            // page — it needs room for the first row under it — and on a new page it comes again, marked "continued".
+            col.Item().PaddingTop(first ? 2 : 12).EnsureSpace(NoPhotos(chunks[0]) ? 110 : 200).Decoration(d =>
             {
                 d.Before().Column(h =>
                 {
-                    h.Item().ShowOnce().Element(x => ZoneHeading(x, name, $"{inOrder.Count} camera{(inOrder.Count == 1 ? "" : "s")}"));
-                    h.Item().SkipOnce().Element(x => ZoneHeading(x, name, "continued"));
+                    h.Item().ShowOnce().Element(x => ZoneHeading(x, g.Name, Count(cams.Count)));
+                    h.Item().SkipOnce().Element(x => ZoneHeading(x, g.Name, "continued"));
                 });
-                d.Content().Element(x => Grid(x, inOrder, (cell, cam) => CameraTile(cell, m, cam)));
+                d.Content().Column(rows =>
+                {
+                    rows.Spacing(6);
+                    foreach (var chunk in chunks)
+                    {
+                        var compact = NoPhotos(chunk);
+                        rows.Item().ShowEntire().Row(row =>
+                        {
+                            row.Spacing(7);
+                            foreach (var cam in chunk) row.RelativeItem().Element(x => CameraTile(x, m, cam, compact));
+                            for (var k = chunk.Length; k < PerRow; k++) row.RelativeItem();
+                        });
+                    }
+                });
             });
             first = false;
         }
@@ -788,14 +813,14 @@ internal sealed class SiteVisitPdfGenerator(IFileStorage storage) : ISiteVisitPd
     private static void ReportNoteSection(IContainer c, Model m) => Sectioned(c, m.Num("note"), "Note", null, col =>
     {
         var points = SiteVisitRules.ReportNotePoints(m.Visit);
-        col.Item().PaddingTop(10).Border(0.8f).BorderColor(Line).CornerRadius(6).PaddingHorizontal(16).PaddingVertical(12).Column(b =>
+        col.Item().PaddingTop(6).Border(0.8f).BorderColor(Line).CornerRadius(6).PaddingHorizontal(16).PaddingVertical(9).Column(b =>
         {
-            b.Spacing(8);
+            b.Spacing(6);
             foreach (var point in points)
                 b.Item().Row(r =>
                 {
                     r.ConstantItem(5).PaddingTop(4.2f).Height(5).Background(Orange).CornerRadius(2.5f);
-                    r.RelativeItem().PaddingLeft(9).Text(point).FontSize(8.8f).FontColor(Ink).LineHeight(1.35f);
+                    r.RelativeItem().PaddingLeft(9).Text(point).FontSize(8.8f).FontColor(Ink).LineHeight(1.28f);
                 });
         });
     });
@@ -804,10 +829,10 @@ internal sealed class SiteVisitPdfGenerator(IFileStorage storage) : ISiteVisitPd
     {
         row.Spacing(18);
         void Box(RowDescriptor r, string title, string? name, Image? signature, DateTime? signedAt) =>
-            r.RelativeItem().Border(0.8f).BorderColor(Line).CornerRadius(6).Padding(14).Column(b =>
+            r.RelativeItem().Border(0.8f).BorderColor(Line).CornerRadius(6).Padding(11).Column(b =>
             {
                 b.Item().Text(title).FontSize(8).ExtraBold().FontColor(Navy).LetterSpacing(0.14f);
-                b.Item().Height(46).AlignBottom().AlignCenter().Element(x =>
+                b.Item().Height(40).AlignBottom().AlignCenter().Element(x =>
                 {
                     if (signature is not null) x.Image(signature).FitArea();
                 });
