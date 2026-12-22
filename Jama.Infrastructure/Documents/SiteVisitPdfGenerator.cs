@@ -157,26 +157,9 @@ internal sealed class SiteVisitPdfGenerator(IFileStorage storage) : ISiteVisitPd
         public Dictionary<Guid, Image> Images { get; } = images;
         public Dictionary<Guid, Image> Squares { get; } = squares;
 
-        /// <summary>Anything to print after the cover.</summary>
-        /// <summary>The clean copy for the client: no camera notes, Field Notes or to-do list.</summary>
+        /// <summary>The clean copy for the client: no camera notes.</summary>
         public bool ForClient { get; } = forClient;
         public bool HasBody => Numbers().Count > 0;
-
-        /// <summary>The count tiles on the cover; a count of nought is left off.</summary>
-        public List<(string Icon, int Value, string Label, string Color)> CoverStats()
-        {
-            var cameras = Items("Camera");
-            var floors = Areas.Count(a => Visit.Items.Any(i => i.AreaId == a.Id));
-            var photos = Visit.Media.Count(x => x.Kind == "Photo");
-            var faulty = cameras.Count(x => x.Condition == "Faulty");
-            return new List<(string Icon, int Value, string Label, string Color)>
-            {
-                (CamIcon, cameras.Count, cameras.Count == 1 ? "CAMERA" : "CAMERAS", Blue),
-                (FloorsIcon, floors, floors == 1 ? "FLOOR" : "FLOORS", Blue),
-                (PhotosIcon, photos, photos == 1 ? "PHOTO" : "PHOTOS", Blue),
-                (AlertIcon, faulty, "FAULTY", Orange),
-            }.Where(s => s.Value > 0).ToList();
-        }
 
         /// <summary>The "Prepared for" card: the client's name, then only the details that were filled in.</summary>
         public (string? Title, List<(string Icon, string Label, string Text, string? Link)> Rows) ClientCard()
@@ -282,8 +265,8 @@ internal sealed class SiteVisitPdfGenerator(IFileStorage storage) : ISiteVisitPd
     // ===== Cover =====
 
     private const float CoverPad = 44;
-    private const float HeroHeight = 366;
-    private const float TileOverlap = 38;
+    /// <summary>The navy top of the cover; its bottom edge is a soft curve.</summary>
+    private const float HeroHeight = 430;
     private static readonly float PageWidth = PageSizes.A4.Width;
 
     private const string PersonIcon = "<circle cx='12' cy='8' r='4'/><path d='M4 21c0-4.4 3.6-7 8-7s8 2.6 8 7'/>";
@@ -293,10 +276,6 @@ internal sealed class SiteVisitPdfGenerator(IFileStorage storage) : ISiteVisitPd
     private const string BuildingIcon = "<rect x='5' y='3' width='14' height='18' rx='1.5'/><path d='M9 7h1M14 7h1M9 11h1M14 11h1M9 15h1M14 15h1'/>";
     private const string GlobeIcon = "<circle cx='12' cy='12' r='9'/><path d='M3 12h18M12 3c2.5 2.6 3.8 5.6 3.8 9s-1.3 6.4-3.8 9c-2.5-2.6-3.8-5.6-3.8-9S9.5 5.6 12 3z'/>";
     private const string MapIcon = "<path d='M9 4L3 6v14l6-2 6 2 6-2V4l-6 2z'/><path d='M9 4v14M15 6v14'/>";
-    private const string CamIcon = "<path d='M3 8h3l2-3h8l2 3h3v11H3z'/><circle cx='12' cy='13' r='3.5'/>";
-    private const string FloorsIcon = "<path d='M12 3l9 5-9 5-9-5z'/><path d='M3 13l9 5 9-5'/>";
-    private const string PhotosIcon = "<rect x='3' y='4' width='18' height='16' rx='2'/><circle cx='9' cy='10' r='2'/><path d='M21 16l-5-5-9 9'/>";
-    private const string AlertIcon = "<path d='M12 3l10 18H2z'/><path d='M12 10v4.5M12 17.5v.5'/>";
 
     private static string Icon(string body, string color) =>
         $"<svg viewBox='0 0 24 24' xmlns='http://www.w3.org/2000/svg'><g fill='none' stroke='#{color}' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'>{body}</g></svg>";
@@ -327,7 +306,7 @@ internal sealed class SiteVisitPdfGenerator(IFileStorage storage) : ISiteVisitPd
             {
                 for (var y = 0; y < rows.Height; y++)
                     foreach (ref var p in rows.GetRowSpan(y))
-                        p = new SixLabors.ImageSharp.PixelFormats.Rgba32(255, 255, 255, (byte)(p.A * 0.075f));
+                        p = new SixLabors.ImageSharp.PixelFormats.Rgba32(255, 255, 255, (byte)(p.A * 0.16f));
             });
             using var png = new MemoryStream();
             img.Save(png, new SixLabors.ImageSharp.Formats.Png.PngEncoder());
@@ -343,13 +322,14 @@ internal sealed class SiteVisitPdfGenerator(IFileStorage storage) : ISiteVisitPd
     private static string HeroSvg(float w, float h)
     {
         static string N(float x) => x.ToString("0.##", CultureInfo.InvariantCulture);
+        // The bottom edge: low on the left, sweeping up to the right.
+        var shape = $"M0,0 H{N(w)} V{N(h - 92)} C{N(w * 0.7f)},{N(h - 70)} {N(w * 0.42f)},{N(h + 4)} 0,{N(h - 6)} Z";
         return $"<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 {N(w)} {N(h)}'>"
             + "<defs><linearGradient id='g' x1='0' y1='0' x2='1' y2='1'>"
             + "<stop offset='0' stop-color='#0E2249'/><stop offset='1' stop-color='#1D3F7C'/></linearGradient>"
             + $"<radialGradient id='b' gradientUnits='userSpaceOnUse' cx='{N(w - 40)}' cy='0' r='360'>"
             + "<stop offset='0' stop-color='#3D80DA' stop-opacity='0.5'/><stop offset='1' stop-color='#3D80DA' stop-opacity='0'/></radialGradient></defs>"
-            + $"<rect width='{N(w)}' height='{N(h)}' fill='url(#g)'/>"
-            + $"<rect width='{N(w)}' height='{N(h)}' fill='url(#b)'/></svg>";
+            + $"<path d='{shape}' fill='url(#g)'/><path d='{shape}' fill='url(#b)'/></svg>";
     }
 
     private static string? FirstFilled(params string?[] values) =>
@@ -362,8 +342,6 @@ internal sealed class SiteVisitPdfGenerator(IFileStorage storage) : ISiteVisitPd
     private static void CoverPage(IContainer c, Model m)
     {
         var v = m.Visit;
-        var stats = m.CoverStats();
-        var navyBelow = stats.Count > 0 ? TileOverlap : 0;
         var client = FirstFilled(v.CustomerName, v.ContactPerson);
         var meta = new (string Label, string? Value)[]
         {
@@ -376,10 +354,10 @@ internal sealed class SiteVisitPdfGenerator(IFileStorage storage) : ISiteVisitPd
         {
             col.Item().Height(HeroHeight).Layers(l =>
             {
-                l.Layer().Unconstrained().Width(PageWidth).Height(HeroHeight + navyBelow).Svg(HeroSvg(PageWidth, HeroHeight + navyBelow));
+                l.Layer().Unconstrained().Width(PageWidth).Height(HeroHeight).Svg(HeroSvg(PageWidth, HeroHeight));
                 if (GoMark is not null)
                     l.Layer().Unconstrained().TranslateX(PageWidth - 268).TranslateY(118).Width(400).Image(GoMark).FitWidth();
-                l.PrimaryLayer().PaddingHorizontal(CoverPad).PaddingTop(40).PaddingBottom(36).Column(h =>
+                l.PrimaryLayer().PaddingHorizontal(CoverPad).PaddingTop(40).PaddingBottom(62).Column(h =>
                 {
                     h.Item().Row(r =>
                     {
@@ -408,32 +386,11 @@ internal sealed class SiteVisitPdfGenerator(IFileStorage storage) : ISiteVisitPd
                     });
                 });
             });
-            if (stats.Count > 0)
-                col.Item().PaddingHorizontal(CoverPad).Element(x => StatTiles(x, stats));
-            col.Item().PaddingHorizontal(CoverPad).PaddingTop(stats.Count > 0 ? 26 : 30).Element(x => PartyCards(x, m));
+            col.Item().PaddingHorizontal(CoverPad).PaddingTop(18).Element(x => PartyCards(x, m));
             col.Item().Extend().AlignBottom().PaddingBottom(28).AlignCenter()
                 .Text("Your security is our concern").Italic().Medium().FontSize(10.5f).FontColor(Orange);
         });
     }
-
-    private static void StatTiles(IContainer c, List<(string Icon, int Value, string Label, string Color)> stats) => c.Row(r =>
-    {
-        r.Spacing(12);
-        foreach (var s in stats)
-            r.RelativeItem().Height(TileOverlap * 2).Background(Colors.White).CornerRadius(14)
-                .Shadow(new BoxShadowStyle { Color = "#260E2147", Blur = 14, OffsetY = 5 })
-                .PaddingHorizontal(14).AlignMiddle().Row(t =>
-                {
-                    t.ConstantItem(34).Height(34).Background(s.Color == Orange ? "FDEEDB" : "E8EFFB").CornerRadius(10)
-                        .Padding(8).Svg(Icon(s.Icon, s.Color));
-                    t.RelativeItem().PaddingLeft(11).AlignMiddle().Column(x =>
-                    {
-                        x.Item().Text(s.Value.ToString(CultureInfo.InvariantCulture))
-                            .FontFamily(DocumentFonts.BrandHead).FontSize(21).ExtraBold().FontColor(NavyDeep).LineHeight(1);
-                        x.Item().PaddingTop(3).Text(s.Label).FontSize(6.8f).SemiBold().FontColor(Label).LetterSpacing(0.14f);
-                    });
-                });
-    });
 
     /// <summary>"Prepared for" (the client, light) beside "Prepared by" (Jama Go, navy); every line labelled.</summary>
     private static void PartyCards(IContainer c, Model m) => c.Row(r =>
@@ -515,20 +472,21 @@ internal sealed class SiteVisitPdfGenerator(IFileStorage storage) : ISiteVisitPd
         });
 
     private static void SectionBanner(IContainer c, int number, string title, string? aside) =>
-        c.PaddingBottom(6).Background(NavyDeep).CornerRadius(10).PaddingVertical(6).PaddingHorizontal(16)
+        // Light, so it prints clean: a pale panel with a thin line, navy title, the orange number.
+        c.PaddingBottom(6).Background(BlueSoft).Border(0.8f).BorderColor(Line).CornerRadius(10).PaddingVertical(6).PaddingHorizontal(16)
             .AlignCenter().Row(row =>
             {
                 row.AutoItem().Width(24).Height(24).Background(Orange).CornerRadius(12).AlignCenter().AlignMiddle()
                     .Text(number.ToString(CultureInfo.InvariantCulture)).FontFamily(DocumentFonts.BrandHead).FontSize(11.5f).ExtraBold().FontColor(Colors.White);
-                row.AutoItem().PaddingLeft(10).AlignMiddle().Text(title).FontFamily(DocumentFonts.BrandHead).FontSize(15).ExtraBold().FontColor(Colors.White);
+                row.AutoItem().PaddingLeft(10).AlignMiddle().Text(title).FontFamily(DocumentFonts.BrandHead).FontSize(15).ExtraBold().FontColor(NavyDeep);
                 if (aside is not null)
-                    row.AutoItem().PaddingLeft(10).AlignMiddle().Text($"·  {aside}").FontSize(8).FontColor("BFD0EC");
+                    row.AutoItem().PaddingLeft(10).AlignMiddle().Text($"·  {aside}").FontSize(8).FontColor(Label);
             });
 
     private static void SectionContinued(IContainer c, int number, string title) =>
         c.PaddingBottom(5).AlignCenter().Row(row =>
         {
-            row.AutoItem().Width(18).Height(18).Background(NavyDeep).CornerRadius(9).AlignCenter().AlignMiddle()
+            row.AutoItem().Width(18).Height(18).Background(Orange).CornerRadius(9).AlignCenter().AlignMiddle()
                 .Text(number.ToString(CultureInfo.InvariantCulture)).FontSize(8.5f).Bold().FontColor(Colors.White);
             row.AutoItem().PaddingLeft(8).AlignMiddle().Text(t =>
             {
@@ -749,7 +707,7 @@ internal sealed class SiteVisitPdfGenerator(IFileStorage storage) : ISiteVisitPd
                     on.Count(x => x.Condition == "Fair").ToString(CultureInfo.InvariantCulture), on.Count(x => x.Condition == "Faulty").ToString(CultureInfo.InvariantCulture) };
             }).ToList();
             col.Item().PaddingTop(10).ShowEntire().Element(x => Table(x,
-                ["#", "FLOOR / AREA", "TOTAL", "DOME", "BULLET", "PTZ", "OTHER", "GOOD", "FAIR", "FAULTY"],
+                ["#", "ZONE", "TOTAL", "DOME", "BULLET", "PTZ", "OTHER", "GOOD", "FAIR", "FAULTY"],
                 [-30, 2.2f, 1, 1, 1.1f, 1, 1.1f, 1, 1, 1.1f], rows, 0));
         }
     });
