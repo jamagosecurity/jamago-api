@@ -87,10 +87,17 @@ internal sealed class SiteVisitPdfGenerator(IFileStorage storage) : ISiteVisitPd
                     if (model.Shows("materials")) col.Item().EnsureSpace(130).Element(c => MaterialSection(c, model));
                     if (model.Shows("manpower")) col.Item().EnsureSpace(130).Element(c => ManpowerSection(c, model));
                     // The report closes with the Note, then the signatures last. The staff to-do list never goes in the PDF.
-                    if (model.Shows("note")) col.Item().EnsureSpace(130).Element(c => ReportNoteSection(c, model));
-                    if (model.Shows("sign"))
-                        col.Item().ShowEntire().Element(c => Sectioned(c, model.Num("sign"), "Sign-off", "Engineer / technician and customer",
+                    // The Note and the sign-off stay together on one page (a very long Note may still run over).
+                    var noteLength = SiteVisitRules.ReportNotePoints(model.Visit).Sum(p => p.Length);
+                    var closing = col.Item();
+                    closing = noteLength <= 3000 ? closing.ShowEntire() : closing.EnsureSpace(130);
+                    closing.Column(end =>
+                    {
+                        end.Spacing(14);
+                        if (model.Shows("note")) end.Item().Element(c => ReportNoteSection(c, model));
+                        end.Item().Element(c => Sectioned(c, model.Num("sign"), "Sign-off", "Engineer / technician and customer",
                             sign => sign.Item().Element(x => SignOff(x, model))));
+                    });
                 });
                 page.Footer().PaddingHorizontal(32).PaddingBottom(8).Column(f =>
                 {
@@ -211,16 +218,13 @@ internal sealed class SiteVisitPdfGenerator(IFileStorage storage) : ISiteVisitPd
                 ("manpower", FilledItems("Manpower").Count > 0),
                 // Staff notes stay out of the client's copy.
                 ("note", SiteVisitRules.ReportNotePoints(v).Count > 0),
-                ("sign", HasSignOff),
+                ("sign", true), // always printed: a box not signed in the app is left empty to sign on paper
             };
             var n = 0;
             numbers = has.Where(x => x.On).ToDictionary(x => x.Key, _ => ++n);
             return numbers;
         }
 
-        public bool HasSignOff =>
-            !string.IsNullOrWhiteSpace(Visit.EngineerName) || !string.IsNullOrWhiteSpace(Visit.CustomerRepName)
-            || Visit.Media.Any(x => x.Kind == "Signature");
         public List<SiteVisitItem> Items(string section) =>
             Visit.Items.Where(i => i.Section == section).OrderBy(i => i.SortOrder).ThenBy(i => i.CreatedAt).ToList();
         public Image? FirstPhoto(SiteVisitItem item) =>
@@ -249,11 +253,6 @@ internal sealed class SiteVisitPdfGenerator(IFileStorage storage) : ISiteVisitPd
             return refs;
         }
 
-        public string Where(SiteVisitItem item)
-        {
-            var floor = Areas.FirstOrDefault(a => a.Id == item.AreaId)?.Name;
-            return string.Join(" · ", new[] { floor, item.Name }.Where(x => !string.IsNullOrWhiteSpace(x)));
-        }
 
         public Image? Signature(string role) =>
             Visit.Media.Where(m => m.Kind == "Signature" && m.Role == role).OrderByDescending(m => m.CreatedAt)
@@ -528,7 +527,8 @@ internal sealed class SiteVisitPdfGenerator(IFileStorage storage) : ISiteVisitPd
     private static void CameraTile(IContainer c, Model m, SiteVisitItem cam) =>
         PhotoTile(c, m, cam, m.Refs.GetValueOrDefault(cam.Id, ""), Blue,
             [(cam.Kind, Ink, true), (cam.Condition, ConditionColor(cam.Condition), true)],
-            m.Where(cam),
+            // The zone is the heading above, so the card names just the spot.
+            string.IsNullOrWhiteSpace(cam.Name) ? null : cam.Name.Trim(),
             [(cam.BrandModel, null, false)],
             m.ForClient ? null : cam.Notes);
 
@@ -613,6 +613,15 @@ internal sealed class SiteVisitPdfGenerator(IFileStorage storage) : ISiteVisitPd
     /// <summary>Photos four across, filling the page width; four rows fit, so 16 to a page. A row never splits.</summary>
     private const int PerRow = 4;
 
+    /// <summary>A zone's name over its cameras: navy title, the count beside it, a thin line under. Light, so it prints clean.</summary>
+    private static void ZoneHeading(IContainer c, string name, string aside) =>
+        c.PaddingBottom(7).BorderBottom(0.8f).BorderColor(Line).PaddingBottom(5).Row(r =>
+        {
+            r.ConstantItem(8).AlignMiddle().Height(8).Background(Orange).CornerRadius(4);
+            r.AutoItem().PaddingLeft(8).AlignMiddle().Text(name.Trim()).FontFamily(DocumentFonts.BrandHead).FontSize(12.5f).Bold().FontColor(NavyDeep);
+            r.AutoItem().PaddingLeft(8).AlignMiddle().Text(aside).FontSize(8.5f).FontColor(Label);
+        });
+
     private static void Grid<T>(IContainer c, IReadOnlyList<T> items, Action<IContainer, T> cell) =>
         c.Column(col =>
         {
@@ -677,10 +686,27 @@ internal sealed class SiteVisitPdfGenerator(IFileStorage storage) : ISiteVisitPd
         var cameras = m.Items("Camera");
         var areas = m.Areas;
 
-        // One grid in floor order, 16 to a page; each card names its floor.
-        var inOrder = cameras.OrderBy(x => areas.FindIndex(a => a.Id == x.AreaId) is var k && k >= 0 ? k : int.MaxValue)
-            .ThenBy(x => x.SortOrder).ThenBy(x => x.CreatedAt).ToList();
-        col.Item().Element(x => Grid(x, inOrder, (cell, cam) => CameraTile(cell, m, cam)));
+        // Each zone the technician made (Site Plan, Warehouse 1…) gets its own heading, its cameras under it.
+        var groups = areas.Select(a => (Name: a.Name, Cams: cameras.Where(x => x.AreaId == a.Id).ToList()))
+            .Append((Name: "Other cameras", Cams: cameras.Where(x => !areas.Any(a => a.Id == x.AreaId)).ToList()))
+            .Where(g => g.Cams.Count > 0).ToList();
+        var first = true;
+        foreach (var (name, cams) in groups)
+        {
+            var inOrder = cams.OrderBy(x => x.SortOrder).ThenBy(x => x.CreatedAt).ToList();
+            // The heading never sits alone at the foot of a page: it needs room for a row of cards under it.
+            // On a new page the zone's name comes again, marked "continued".
+            col.Item().PaddingTop(first ? 2 : 14).EnsureSpace(200).Decoration(d =>
+            {
+                d.Before().Column(h =>
+                {
+                    h.Item().ShowOnce().Element(x => ZoneHeading(x, name, $"{inOrder.Count} camera{(inOrder.Count == 1 ? "" : "s")}"));
+                    h.Item().SkipOnce().Element(x => ZoneHeading(x, name, "continued"));
+                });
+                d.Content().Element(x => Grid(x, inOrder, (cell, cam) => CameraTile(cell, m, cam)));
+            });
+            first = false;
+        }
 
         var total = cameras.Count;
         var faulty = cameras.Count(x => x.Condition == "Faulty");
@@ -790,16 +816,19 @@ internal sealed class SiteVisitPdfGenerator(IFileStorage storage) : ISiteVisitPd
                 {
                     f.Spacing(14);
                     f.RelativeItem(2).Element(x => Field(x, "Name", name));
-                    if (signedAt is not null)
-                        f.ConstantItem(100).Element(x => Field(x, "Date", signedAt?.AddHours(3).ToString("dd MMM yyyy", CultureInfo.InvariantCulture)));
+                    f.ConstantItem(100).Element(x => Field(x, "Date", signedAt?.AddHours(3).ToString("dd MMM yyyy", CultureInfo.InvariantCulture)));
                 });
             });
         DateTime? Signed(string role) =>
             m.Visit.Media.Where(x => x.Kind == "Signature" && x.Role == role).OrderByDescending(x => x.CreatedAt).Select(x => (DateTime?)x.CreatedAt).FirstOrDefault();
-        var engineer = !string.IsNullOrWhiteSpace(m.Visit.EngineerName) || m.Signature("Engineer") is not null;
-        var customer = !string.IsNullOrWhiteSpace(m.Visit.CustomerRepName) || m.Signature("Customer") is not null;
-        if (engineer) Box(row, "ENGINEER / TECHNICIAN", m.Visit.EngineerName, m.Signature("Engineer"), Signed("Engineer"));
-        if (customer) Box(row, "CUSTOMER REPRESENTATIVE", m.Visit.CustomerRepName, m.Signature("Customer"), Signed("Customer"));
-        if (engineer != customer) row.RelativeItem();
+        // Both boxes always print. Signed in the app: the signature, name and date. Not signed: the box stays
+        // empty — signature, name and date lines — to be signed by hand on the printed copy.
+        void Party(string title, string role, string? name)
+        {
+            var signature = m.Signature(role);
+            Box(row, title, signature is null ? null : name, signature, signature is null ? null : Signed(role));
+        }
+        Party("ENGINEER / TECHNICIAN", "Engineer", m.Visit.EngineerName);
+        Party("CUSTOMER REPRESENTATIVE", "Customer", m.Visit.CustomerRepName);
     });
 }
