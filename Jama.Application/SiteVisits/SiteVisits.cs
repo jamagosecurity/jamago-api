@@ -50,7 +50,7 @@ public static class SiteVisitRules
     public const string Submitted = "Submitted";
 
     public static readonly string[] Sections = ["Camera", "Equipment", "Stock", "Material", "Manpower"];
-    public static readonly string[] CameraKinds = ["Dome", "Bullet", "PTZ"];
+    public static readonly string[] CameraKinds = ["Dome", "Bullet", "PTZ", "Turret", "Fisheye", "Box"];
     public static readonly string[] Conditions = ["Good", "Fair", "Faulty"];
 
     internal static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
@@ -65,9 +65,11 @@ public static class SiteVisitRules
 
     public static bool CanRead(ICurrentUser user) => CanWork(user);
 
-    /// <summary>The technician edits his report until he submits it; the office can always correct one.</summary>
+    /// <summary>
+    /// The one who made the report can keep updating it, also after submitting it (notes, photos, anything);
+    /// the office can always correct one. Everyone else only reads it.
+    /// </summary>
     public static bool CanEdit(ICurrentUser user, SiteVisit visit) =>
-        // The one who made it can keep updating it after it is submitted (notes, photos, anything); the office always can.
         CanManage(user) || (CanWork(user) && visit.CreatedById == user.UserId);
 
     public static string? Clean(string? value, int max)
@@ -506,7 +508,8 @@ public sealed class SaveSiteVisitItemHandler(IApplicationDbContext db, ICurrentU
         {
             if (r.AreaId is null || v.Areas.All(a => a.Id != r.AreaId)) return Fail("Choose the floor this camera is on.");
             item.AreaId = r.AreaId;
-            item.Kind = SiteVisitRules.Pick(r.Kind, SiteVisitRules.CameraKinds);
+            // One of the listed types, or "Other" written in by hand.
+            item.Kind = SiteVisitRules.Pick(r.Kind, SiteVisitRules.CameraKinds) ?? SiteVisitRules.Clean(r.Kind, 40);
         }
         else
         {

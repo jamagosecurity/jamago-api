@@ -760,12 +760,14 @@ internal sealed class SiteVisitPdfGenerator(IFileStorage storage) : ISiteVisitPd
                 var on = cameras.Where(x => x.AreaId == a.Id).ToList();
                 return new string?[] { null, a.Name, on.Count.ToString(CultureInfo.InvariantCulture),
                     on.Count(x => x.Kind == "Dome").ToString(CultureInfo.InvariantCulture), on.Count(x => x.Kind == "Bullet").ToString(CultureInfo.InvariantCulture),
-                    on.Count(x => x.Kind == "PTZ").ToString(CultureInfo.InvariantCulture), on.Count(x => x.Condition == "Good").ToString(CultureInfo.InvariantCulture),
+                    on.Count(x => x.Kind == "PTZ").ToString(CultureInfo.InvariantCulture),
+                    on.Count(x => x.Kind is not null and not ("Dome" or "Bullet" or "PTZ")).ToString(CultureInfo.InvariantCulture),
+                    on.Count(x => x.Condition == "Good").ToString(CultureInfo.InvariantCulture),
                     on.Count(x => x.Condition == "Fair").ToString(CultureInfo.InvariantCulture), on.Count(x => x.Condition == "Faulty").ToString(CultureInfo.InvariantCulture) };
             }).ToList();
             col.Item().PaddingTop(10).ShowEntire().Element(x => Table(x,
-                ["#", "FLOOR / AREA", "TOTAL", "DOME", "BULLET", "PTZ", "GOOD", "FAIR", "FAULTY"],
-                [-30, 2.2f, 1, 1, 1.1f, 1, 1, 1, 1.1f], rows, 0));
+                ["#", "FLOOR / AREA", "TOTAL", "DOME", "BULLET", "PTZ", "OTHER", "GOOD", "FAIR", "FAULTY"],
+                [-30, 2.2f, 1, 1, 1.1f, 1, 1.1f, 1, 1, 1.1f], rows, 0));
         }
     });
 
