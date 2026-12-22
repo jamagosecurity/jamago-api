@@ -15,7 +15,7 @@ public sealed record SiteVisitNote(string Text, bool Done);
 
 public sealed record SiteVisitMediaDto(
     Guid Id, Guid? ItemId, string Kind, string? Role, string ContentType, long Size, int? DurationSeconds, string? Transcript,
-    string? TranscriptStatus, DateTime CreatedAt, string CreatedByName);
+    string? TranscriptStatus, DateTime CreatedAt, string CreatedByName, int Rotation, double Zoom, double FocusX, double FocusY);
 
 public sealed record SiteVisitAreaDto(Guid Id, string Name, int SortOrder);
 
@@ -66,7 +66,8 @@ public static class SiteVisitRules
 
     /// <summary>The technician edits his report until he submits it; the office can always correct one.</summary>
     public static bool CanEdit(ICurrentUser user, SiteVisit visit) =>
-        CanManage(user) || (CanWork(user) && visit.CreatedById == user.UserId && visit.Status == Draft);
+        // The one who made it can keep updating it after it is submitted (notes, photos, anything); the office always can.
+        CanManage(user) || (CanWork(user) && visit.CreatedById == user.UserId);
 
     public static string? Clean(string? value, int max)
     {
@@ -85,7 +86,8 @@ public static class SiteVisitRules
     }
 
     public static SiteVisitMediaDto ToDto(SiteVisitMedia m) =>
-        new(m.Id, m.ItemId, m.Kind, m.Role, m.ContentType, m.Size, m.DurationSeconds, m.Transcript, m.TranscriptStatus, m.CreatedAt, m.CreatedByName);
+        new(m.Id, m.ItemId, m.Kind, m.Role, m.ContentType, m.Size, m.DurationSeconds, m.Transcript, m.TranscriptStatus, m.CreatedAt, m.CreatedByName,
+            m.Rotation, m.CropZoom ?? 1, m.CropX ?? 0.5, m.CropY ?? 0.5);
 
     public static SiteVisitDto ToDto(SiteVisit v, ICurrentUser user)
     {
@@ -200,7 +202,7 @@ public sealed class GetSiteVisitsHandler(IApplicationDbContext db, ICurrentUser 
                 + (v.Items.Any(i => i.Section == "Material" && i.Quantity > 0) ? 1 : 0)
                 + (v.Items.Any(i => i.Section == "Manpower" && i.Quantity > 0 && i.Days > 0) ? 1 : 0)
                 + (!string.IsNullOrEmpty(v.EngineerName) && v.Media.Any(m => m.Kind == "Signature" && m.Role == "Engineer") ? 1 : 0),
-                canManage || (canWork && v.CreatedById == me && v.Status == SiteVisitRules.Draft)))
+                canManage || (canWork && v.CreatedById == me)))
             .ToListAsync(ct);
         return ApiResult<IReadOnlyList<SiteVisitBriefDto>>.Success(rows);
     }
@@ -329,7 +331,8 @@ public sealed class SetSiteVisitStatusHandler(IApplicationDbContext db, ICurrent
         if (v is null || !SiteVisitRules.CanWork(user)) return ApiResult<SiteVisitDto>.Failure("Site visit not found.");
         if (r.Submit)
         {
-            if (!SiteVisitRules.CanEdit(user, v)) return ApiResult<SiteVisitDto>.Failure("This report is already submitted.");
+            if (!SiteVisitRules.CanEdit(user, v) || v.Status == SiteVisitRules.Submitted)
+                return ApiResult<SiteVisitDto>.Failure("This report is already submitted.");
             if (string.IsNullOrWhiteSpace(v.CustomerName)) return ApiResult<SiteVisitDto>.Failure("Fill in the customer before submitting.");
             if (!v.Items.Any(i => i.Section == "Camera") && !v.Items.Any(i => i.Section == "Equipment" && i.Condition != null))
                 return ApiResult<SiteVisitDto>.Failure("Add at least one camera or installed item before submitting.");
@@ -656,6 +659,32 @@ public sealed class UpdateSiteVisitMediaHandler(IApplicationDbContext db, ICurre
         if (m.Kind != "Voice") return ApiResult<SiteVisitMediaDto>.Failure("Only a voice note has text.");
         m.Transcript = SiteVisitRules.Clean(r.Transcript, 8000);
         m.TranscriptStatus = null; // typed by hand: a server run still in progress must not overwrite it
+        m.UpdatedAt = clock.GetUtcNow().UtcDateTime;
+        SiteVisitRules.Touch(m.SiteVisit, user, clock);
+        await db.SaveChangesAsync(ct);
+        return ApiResult<SiteVisitMediaDto>.Success(SiteVisitRules.ToDto(m));
+    }
+}
+
+/// <summary>Sets how a photo sits in its square in the PDF: turned, zoomed, and which part shows.</summary>
+public sealed record SetSiteVisitPhotoFrameCommand(Guid MediaId, int Rotation, double Zoom, double FocusX, double FocusY)
+    : IRequest<ApiResult<SiteVisitMediaDto>>;
+
+public sealed class SetSiteVisitPhotoFrameHandler(IApplicationDbContext db, ICurrentUser user, TimeProvider clock)
+    : IRequestHandler<SetSiteVisitPhotoFrameCommand, ApiResult<SiteVisitMediaDto>>
+{
+    public async Task<ApiResult<SiteVisitMediaDto>> Handle(SetSiteVisitPhotoFrameCommand r, CancellationToken ct)
+    {
+        var m = await db.SiteVisitMedia.Include(x => x.SiteVisit).FirstOrDefaultAsync(x => x.Id == r.MediaId, ct);
+        if (m is null || !SiteVisitRules.CanWork(user)) return ApiResult<SiteVisitMediaDto>.Failure("File not found.");
+        if (!SiteVisitRules.CanEdit(user, m.SiteVisit)) return ApiResult<SiteVisitMediaDto>.Failure("You cannot change this report.");
+        if (m.Kind != "Photo") return ApiResult<SiteVisitMediaDto>.Failure("Only a photo can be adjusted.");
+        static double Fit(double v, double lo, double hi, double fallback) => double.IsFinite(v) ? Math.Clamp(v, lo, hi) : fallback;
+        m.Rotation = ((r.Rotation % 360) + 360) % 360 / 90 * 90;
+        var zoom = Fit(r.Zoom, 1, 4, 1);
+        var (x, y) = (Fit(r.FocusX, 0, 1, 0.5), Fit(r.FocusY, 0, 1, 0.5));
+        var plain = m.Rotation == 0 && zoom == 1 && Math.Abs(x - 0.5) < 0.0005 && Math.Abs(y - 0.5) < 0.0005;
+        (m.CropZoom, m.CropX, m.CropY) = plain ? ((double?)null, (double?)null, (double?)null) : (zoom, x, y);
         m.UpdatedAt = clock.GetUtcNow().UtcDateTime;
         SiteVisitRules.Touch(m.SiteVisit, user, clock);
         await db.SaveChangesAsync(ct);

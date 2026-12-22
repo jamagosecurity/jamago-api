@@ -48,7 +48,7 @@ internal sealed class SiteVisitPdfGenerator(IFileStorage storage) : ISiteVisitPd
             catch (Exception) { /* unreadable image: the box shows "No photo" */ }
             if (m.Kind == "Photo" && images.ContainsKey(m.Id))
             {
-                try { squares[m.Id] = Image.FromBinaryData(SquareJpeg(bytes)); }
+                try { squares[m.Id] = Image.FromBinaryData(SquareJpeg(bytes, m)); }
                 catch (Exception) { /* falls back to the whole photo, fitted */ }
             }
         }
@@ -139,8 +139,26 @@ internal sealed class SiteVisitPdfGenerator(IFileStorage storage) : ISiteVisitPd
         return outStream.ToArray();
     }
 
-    /// <summary>Centre crop to a square, 900 px — so every tile on the photo pages is the same size.</summary>
-    private static byte[] SquareJpeg(byte[] data) => CropJpeg(data, 1f, 900);
+    /// <summary>
+    /// A 900 px square, so every tile on the photo pages is the same size: the middle of the photo, or the part
+    /// picked with "Adjust" on the phone — turned, zoomed and moved (the same maths as the screen's preview).
+    /// </summary>
+    private static byte[] SquareJpeg(byte[] data, SiteVisitMedia m)
+    {
+        if (m.Rotation == 0 && m.CropZoom is null) return CropJpeg(data, 1f, 900);
+        using var img = SixLabors.ImageSharp.Image.Load(data);
+        img.Mutate(x => x.AutoOrient());
+        if (m.Rotation is 90 or 180 or 270) img.Mutate(x => x.Rotate(m.Rotation));
+        var (w, h) = (img.Width, img.Height);
+        var side = Math.Max(1, (int)Math.Round(Math.Min(w, h) / Math.Clamp(m.CropZoom ?? 1, 1, 4)));
+        var left = (int)Math.Round(Math.Clamp((m.CropX ?? 0.5) * w - side / 2.0, 0, w - side));
+        var top = (int)Math.Round(Math.Clamp((m.CropY ?? 0.5) * h - side / 2.0, 0, h - side));
+        img.Mutate(x => x.Crop(new SixLabors.ImageSharp.Rectangle(left, top, side, side)));
+        if (side > 900) img.Mutate(x => x.Resize(900, 900));
+        using var outStream = new MemoryStream();
+        img.Save(outStream, new SixLabors.ImageSharp.Formats.Jpeg.JpegEncoder { Quality = 84 });
+        return outStream.ToArray();
+    }
 
     private sealed class Model(SiteVisit v, Dictionary<Guid, Image> images, Dictionary<Guid, Image> squares)
     {

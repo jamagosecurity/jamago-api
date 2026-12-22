@@ -3097,6 +3097,15 @@ namespace Jama.Infrastructure.Data.Migrations
                         .HasMaxLength(300)
                         .HasColumnType("character varying(300)");
 
+                    b.Property<double?>("CropX")
+                        .HasColumnType("double precision");
+
+                    b.Property<double?>("CropY")
+                        .HasColumnType("double precision");
+
+                    b.Property<double?>("CropZoom")
+                        .HasColumnType("double precision");
+
                     b.Property<int?>("DurationSeconds")
                         .HasColumnType("integer");
 
@@ -3111,6 +3120,9 @@ namespace Jama.Infrastructure.Data.Migrations
                     b.Property<string>("Role")
                         .HasMaxLength(20)
                         .HasColumnType("character varying(20)");
+
+                    b.Property<int>("Rotation")
+                        .HasColumnType("integer");
 
                     b.Property<Guid>("SiteVisitId")
                         .HasColumnType("uuid");

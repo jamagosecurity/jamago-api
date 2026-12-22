@@ -9,6 +9,7 @@ namespace Jama.Web.Endpoints;
 public sealed record SiteVisitAreaBody(string? Name, int? SortOrder);
 
 public sealed record SiteVisitTranscriptBody(string? Transcript);
+public sealed record SiteVisitPhotoFrameBody(int Rotation, double Zoom, double FocusX, double FocusY);
 
 /// <summary>
 /// Staff and technicians can browse site visit reports and media. PDF exports require the management grant.
@@ -36,6 +37,7 @@ public sealed class SiteVisits : EndpointGroupBase
             .MapGet(OpenMedia, "media/{mediaId:guid}", permission: AuthorizationPolicies.SiteVisitRead)
             .MapPut(UpdateMedia, "media/{mediaId:guid}", permission: access)
             .MapPost(Transcribe, "media/{mediaId:guid}/transcribe", permission: access)
+            .MapPut(SetFrame, "media/{mediaId:guid}/frame", permission: access)
             .MapDelete(DeleteMedia, "media/{mediaId:guid}", permission: access)
             .MapGet(Pdf, "{id:guid}/pdf", permission: AuthorizationPolicies.SiteVisitRead);
     }
@@ -111,6 +113,9 @@ public sealed class SiteVisits : EndpointGroupBase
 
     public async Task<IResult> UpdateMedia(ISender s, Guid mediaId, SiteVisitTranscriptBody b, CancellationToken ct) =>
         Reply(await s.Send(new UpdateSiteVisitMediaCommand(mediaId, b.Transcript), ct));
+
+    public async Task<IResult> SetFrame(ISender s, Guid mediaId, SiteVisitPhotoFrameBody b, CancellationToken ct) =>
+        Reply(await s.Send(new SetSiteVisitPhotoFrameCommand(mediaId, b.Rotation, b.Zoom, b.FocusX, b.FocusY), ct));
 
     public async Task<IResult> Transcribe(ISender s, Guid mediaId, CancellationToken ct) =>
         Reply(await s.Send(new TranscribeSiteVisitMediaCommand(mediaId), ct));

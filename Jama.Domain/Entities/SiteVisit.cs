@@ -109,4 +109,12 @@ public class SiteVisitMedia : BaseEntity
     /// text was typed by hand or nobody asked.</summary>
     public string? TranscriptStatus { get; set; }
     public string CreatedByName { get; set; } = string.Empty;
+
+    // How a photo sits in its square in the PDF, set with "Adjust" on the photo. Turned first (clockwise, 0/90/180/270),
+    // then a square of side min(width, height) / zoom is cut around the centre point (fractions of the turned photo).
+    // Null means the middle of the photo, not zoomed.
+    public int Rotation { get; set; }
+    public double? CropZoom { get; set; }
+    public double? CropX { get; set; }
+    public double? CropY { get; set; }
 }
