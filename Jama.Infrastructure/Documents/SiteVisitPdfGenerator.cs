@@ -584,7 +584,8 @@ internal sealed class SiteVisitPdfGenerator(IFileStorage storage) : ISiteVisitPd
         PhotoTile(c, m, cam, m.Refs.GetValueOrDefault(cam.Id, ""), Blue,
             [(cam.Kind, Ink, true), (cam.Condition, ConditionColor(cam.Condition), true)],
             m.Where(cam),
-            [(cam.BrandModel, null, false)]);
+            [(cam.BrandModel, null, false)],
+            cam.Notes);
 
     /// <summary>
     /// The one photo tile used everywhere, the same as the Photo Record so 9 fit on a page: the square photo,
@@ -593,7 +594,7 @@ internal sealed class SiteVisitPdfGenerator(IFileStorage storage) : ISiteVisitPd
     /// <summary>A square photo card: the photo, then its caption.</summary>
     private static void PhotoTile(IContainer c, Model m, SiteVisitItem item, string pill, string pillColor,
         IReadOnlyList<(string? Text, string? Color, bool Bold)> facts, string? title,
-        IReadOnlyList<(string? Text, string? Color, bool Bold)> details) =>
+        IReadOnlyList<(string? Text, string? Color, bool Bold)> details, string? note = null) =>
         c.Border(0.8f).BorderColor(Line).CornerRadius(6).Column(card =>
         {
             var photo = m.FirstPhoto(item);
@@ -608,7 +609,7 @@ internal sealed class SiteVisitPdfGenerator(IFileStorage storage) : ISiteVisitPd
             });
             var extra = m.PhotoCount(item) - 1;
             card.Item().Element(x => Caption(x, pill, pillColor, extra > 0 ? $"+{extra}" : null,
-                t => Spans(t, facts), title, t => Spans(t, details)));
+                t => Spans(t, facts), title, t => Spans(t, details), note));
         });
 
     /// <summary>
@@ -616,8 +617,8 @@ internal sealed class SiteVisitPdfGenerator(IFileStorage storage) : ISiteVisitPd
     /// the reference chip with the key facts on the right, then the title, then one quiet line.
     /// </summary>
     private static void Caption(IContainer c, string pill, string pillColor, string? beside,
-        Action<TextDescriptor> facts, string? title, Action<TextDescriptor>? details) =>
-        c.BorderTop(0.8f).BorderColor(Line).PaddingHorizontal(6).PaddingTop(4.5f).PaddingBottom(5).Column(cap =>
+        Action<TextDescriptor> facts, string? title, Action<TextDescriptor>? details, string? note = null) =>
+        c.BorderTop(0.8f).BorderColor(Line).PaddingHorizontal(6).PaddingTop(3.5f).PaddingBottom(4).Column(cap =>
         {
             cap.Item().Row(r =>
             {
@@ -633,7 +634,7 @@ internal sealed class SiteVisitPdfGenerator(IFileStorage storage) : ISiteVisitPd
                     facts(t);
                 });
             });
-            cap.Item().PaddingTop(3).Text(string.IsNullOrWhiteSpace(title) ? " " : title.Trim())
+            cap.Item().PaddingTop(2).Text(string.IsNullOrWhiteSpace(title) ? " " : title.Trim())
                 .FontSize(7.5f).SemiBold().FontColor(Ink).ClampLines(1);
             if (details is not null)
                 cap.Item().PaddingTop(1).Text(t =>
@@ -641,6 +642,15 @@ internal sealed class SiteVisitPdfGenerator(IFileStorage storage) : ISiteVisitPd
                     t.ClampLines(1);
                     t.DefaultTextStyle(x => x.FontSize(6.5f).FontColor(Label));
                     details(t);
+                });
+            // The note written for this camera, only when there is one (no label, no empty line otherwise).
+            // One line here; the full text is in the Field Notes table.
+            if (!string.IsNullOrWhiteSpace(note))
+                cap.Item().PaddingTop(2).Text(t =>
+                {
+                    t.ClampLines(1);
+                    // Yellow highlighter behind the words, like a marked note on paper.
+                    t.Span($" {note.Trim().ReplaceLineEndings(" ")} ").FontSize(6.5f).Italic().Medium().FontColor(Ink).BackgroundColor("FFE94D");
                 });
         });
 
@@ -665,7 +675,7 @@ internal sealed class SiteVisitPdfGenerator(IFileStorage storage) : ISiteVisitPd
     private static void Grid<T>(IContainer c, IReadOnlyList<T> items, Action<IContainer, T> cell) =>
         c.Column(col =>
         {
-            col.Spacing(10);
+            col.Spacing(6);
             foreach (var chunk in items.Chunk(PerRow))
                 col.Item().ShowEntire().Row(row =>
                 {

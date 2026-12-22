@@ -37,7 +37,8 @@ public sealed record SiteVisitDto(
 public sealed record SiteVisitBriefDto(
     Guid Id, string Number, string Status, DateOnly VisitDate, string? CustomerName, string? SiteAddress, int Cameras,
     int Faulty, int Photos, int VoiceNotes, string CreatedByName, DateTime CreatedAt, DateTime? UpdatedAt, DateTime? SubmittedAt,
-    Guid? CoverPhotoId, int Floors, int PartsDone, bool CanDelete);
+    Guid? CoverPhotoId, int Floors, int PartsDone, bool CanDelete,
+    int CoverRotation, double? CoverZoom, double? CoverX, double? CoverY);
 
 public sealed record SiteVisitFile(Stream Content, string ContentType, string FileName);
 
@@ -202,7 +203,13 @@ public sealed class GetSiteVisitsHandler(IApplicationDbContext db, ICurrentUser 
                 + (v.Items.Any(i => i.Section == "Material" && i.Quantity > 0) ? 1 : 0)
                 + (v.Items.Any(i => i.Section == "Manpower" && i.Quantity > 0 && i.Days > 0) ? 1 : 0)
                 + (!string.IsNullOrEmpty(v.EngineerName) && v.Media.Any(m => m.Kind == "Signature" && m.Role == "Engineer") ? 1 : 0),
-                canManage || (canWork && v.CreatedById == me)))
+                // Deleting stays as before: the maker only while in progress; the office always.
+                canManage || (canWork && v.CreatedById == me && v.Status == SiteVisitRules.Draft),
+                // The cover photo's frame, so the card shows it as adjusted.
+                v.Media.Where(m => m.Kind == "Photo").OrderBy(m => m.CreatedAt).Select(m => m.Rotation).FirstOrDefault(),
+                v.Media.Where(m => m.Kind == "Photo").OrderBy(m => m.CreatedAt).Select(m => m.CropZoom).FirstOrDefault(),
+                v.Media.Where(m => m.Kind == "Photo").OrderBy(m => m.CreatedAt).Select(m => m.CropX).FirstOrDefault(),
+                v.Media.Where(m => m.Kind == "Photo").OrderBy(m => m.CreatedAt).Select(m => m.CropY).FirstOrDefault()))
             .ToListAsync(ct);
         return ApiResult<IReadOnlyList<SiteVisitBriefDto>>.Success(rows);
     }
