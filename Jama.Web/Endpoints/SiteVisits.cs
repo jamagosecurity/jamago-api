@@ -123,9 +123,10 @@ public sealed class SiteVisits : EndpointGroupBase
     public async Task<IResult> DeleteMedia(ISender s, Guid mediaId, CancellationToken ct) =>
         Reply(await s.Send(new DeleteSiteVisitMediaCommand(mediaId), ct));
 
-    public async Task<IResult> Pdf(ISender s, Guid id, CancellationToken ct)
+    /// <summary>The report PDF; <c>?client=true</c> gives the clean copy for the client (no staff notes).</summary>
+    public async Task<IResult> Pdf(ISender s, Guid id, bool? client, CancellationToken ct)
     {
-        var r = await s.Send(new GetSiteVisitPdfQuery(id), ct);
+        var r = await s.Send(new GetSiteVisitPdfQuery(id, client == true), ct);
         return r.Succeeded ? Results.File(r.Data!.Content, r.Data.ContentType, r.Data.FileName) : Results.NotFound(r);
     }
 }

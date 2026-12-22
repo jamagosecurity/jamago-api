@@ -756,10 +756,11 @@ public sealed class DeleteSiteVisitMediaHandler(IApplicationDbContext db, ICurre
 
 public interface ISiteVisitPdfGenerator
 {
-    Task<byte[]> GenerateAsync(SiteVisit visit, CancellationToken ct);
+    /// <param name="forClient">The clean copy for the client: no staff notes (camera notes, Field Notes, the to-do list).</param>
+    Task<byte[]> GenerateAsync(SiteVisit visit, CancellationToken ct, bool forClient = false);
 }
 
-public sealed record GetSiteVisitPdfQuery(Guid Id) : IRequest<ApiResult<SiteVisitFile>>;
+public sealed record GetSiteVisitPdfQuery(Guid Id, bool ForClient = false) : IRequest<ApiResult<SiteVisitFile>>;
 
 public sealed class GetSiteVisitPdfHandler(IApplicationDbContext db, ICurrentUser user, ISiteVisitPdfGenerator pdf)
     : IRequestHandler<GetSiteVisitPdfQuery, ApiResult<SiteVisitFile>>
@@ -770,9 +771,9 @@ public sealed class GetSiteVisitPdfHandler(IApplicationDbContext db, ICurrentUse
         if (!SiteVisitRules.CanRead(user)) return ApiResult<SiteVisitFile>.Failure("Site visit not found.");
         var v = await SiteVisitRules.LoadAsync(db, r.Id, ct);
         if (v is null) return ApiResult<SiteVisitFile>.Failure("Site visit not found.");
-        var bytes = await pdf.GenerateAsync(v, ct);
+        var bytes = await pdf.GenerateAsync(v, ct, r.ForClient);
         var customer = string.Concat((v.CustomerName ?? "").Where(c => char.IsLetterOrDigit(c) || c == ' ')).Trim().Replace(' ', '-');
         return ApiResult<SiteVisitFile>.Success(new(new MemoryStream(bytes), "application/pdf",
-            $"Site-Visit-Report-{v.Number}{(customer.Length > 0 ? "-" + customer : "")}.pdf"));
+            $"Site-Visit-Report-{v.Number}{(customer.Length > 0 ? "-" + customer : "")}{(r.ForClient ? "-Client" : "")}.pdf"));
     }
 }

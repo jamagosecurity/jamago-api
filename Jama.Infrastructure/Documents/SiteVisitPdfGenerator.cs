@@ -31,7 +31,7 @@ internal sealed class SiteVisitPdfGenerator(IFileStorage storage) : ISiteVisitPd
     private const string TickSvg = "<svg viewBox='0 0 24 24' xmlns='http://www.w3.org/2000/svg'><path d='M5 12.5l4.2 4.2L19 7' fill='none' stroke='#ffffff' stroke-width='3.2' stroke-linecap='round' stroke-linejoin='round'/></svg>";
     private const string CameraSvg = "<svg viewBox='0 0 24 24' xmlns='http://www.w3.org/2000/svg'><path d='M4 8h3l1.6-2h6.8L17 8h3v11H4z' fill='none' stroke='#9fb0cf' stroke-width='1.4'/><circle cx='12' cy='13.5' r='3.4' fill='none' stroke='#9fb0cf' stroke-width='1.4'/></svg>";
 
-    public async Task<byte[]> GenerateAsync(SiteVisit visit, CancellationToken ct)
+    public async Task<byte[]> GenerateAsync(SiteVisit visit, CancellationToken ct, bool forClient = false)
     {
         // Photos and signatures, read once. One that cannot be decoded is left out rather than failing the report.
         var images = new Dictionary<Guid, Image>();
@@ -54,7 +54,7 @@ internal sealed class SiteVisitPdfGenerator(IFileStorage storage) : ISiteVisitPd
         }
 
         DocumentFonts.EnsureRegistered();
-        var model = new Model(visit, images, squares);
+        var model = new Model(visit, images, squares, forClient);
         return Document.Create(doc =>
         {
             // Page 1: the cover — the title, the client and the company. No photos on it.
@@ -160,13 +160,15 @@ internal sealed class SiteVisitPdfGenerator(IFileStorage storage) : ISiteVisitPd
         return outStream.ToArray();
     }
 
-    private sealed class Model(SiteVisit v, Dictionary<Guid, Image> images, Dictionary<Guid, Image> squares)
+    private sealed class Model(SiteVisit v, Dictionary<Guid, Image> images, Dictionary<Guid, Image> squares, bool forClient = false)
     {
         public SiteVisit Visit { get; } = v;
         public Dictionary<Guid, Image> Images { get; } = images;
         public Dictionary<Guid, Image> Squares { get; } = squares;
 
         /// <summary>Anything to print after the cover.</summary>
+        /// <summary>The clean copy for the client: no camera notes, Field Notes or to-do list.</summary>
+        public bool ForClient { get; } = forClient;
         public bool HasBody => Numbers().Count > 0;
 
         /// <summary>The count tiles on the cover; a count of nought is left off.</summary>
@@ -234,8 +236,9 @@ internal sealed class SiteVisitPdfGenerator(IFileStorage storage) : ISiteVisitPd
                 ("materials", FilledItems("Material").Count > 0),
                 ("manpower", FilledItems("Manpower").Count > 0),
                 ("photos", v.Items.Any(i => Photos(i).Count > 0)),
-                ("notes", SiteVisitRules.ReadNotes(v.NotesJson).Any(n => !string.IsNullOrWhiteSpace(n.Text))),
-                ("fieldnotes", v.Items.Any(HasFieldNotes)),
+                // Staff notes stay out of the client's copy.
+                ("notes", !ForClient && SiteVisitRules.ReadNotes(v.NotesJson).Any(n => !string.IsNullOrWhiteSpace(n.Text))),
+                ("fieldnotes", !ForClient && v.Items.Any(HasFieldNotes)),
                 ("sign", HasSignOff),
             };
             var n = 0;
@@ -585,7 +588,7 @@ internal sealed class SiteVisitPdfGenerator(IFileStorage storage) : ISiteVisitPd
             [(cam.Kind, Ink, true), (cam.Condition, ConditionColor(cam.Condition), true)],
             m.Where(cam),
             [(cam.BrandModel, null, false)],
-            cam.Notes);
+            m.ForClient ? null : cam.Notes);
 
     /// <summary>
     /// The one photo tile used everywhere, the same as the Photo Record so 9 fit on a page: the square photo,
