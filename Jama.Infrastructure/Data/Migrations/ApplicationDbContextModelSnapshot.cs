@@ -2919,6 +2919,13 @@ namespace Jama.Infrastructure.Data.Migrations
                         .HasMaxLength(200)
                         .HasColumnType("character varying(200)");
 
+                    b.Property<string>("Kind")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasDefaultValue("Existing");
+
                     b.Property<double?>("Latitude")
                         .HasColumnType("double precision");
 

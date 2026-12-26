@@ -44,8 +44,8 @@ public sealed class SiteVisits : EndpointGroupBase
 
     private static IResult Reply<T>(ApiResult<T> r) => r.Succeeded ? Results.Ok(r) : Results.BadRequest(r);
 
-    public async Task<IResult> List(ISender s, string? search, string? status, bool? mine, CancellationToken ct) =>
-        Reply(await s.Send(new GetSiteVisitsQuery(search, status, mine ?? false), ct));
+    public async Task<IResult> List(ISender s, string? search, string? status, bool? mine, string? kind, CancellationToken ct) =>
+        Reply(await s.Send(new GetSiteVisitsQuery(search, status, mine ?? false, kind), ct));
 
     public async Task<IResult> Get(ISender s, Guid id, CancellationToken ct)
     {

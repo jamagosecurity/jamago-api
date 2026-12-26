@@ -166,6 +166,8 @@ internal sealed class SiteVisitPdfGenerator(IFileStorage storage) : ISiteVisitPd
 
         /// <summary>The clean copy for the client: no camera notes.</summary>
         public bool ForClient { get; } = forClient;
+        /// <summary>A new installation: proposed camera locations, no condition, no installed items or stock.</summary>
+        public bool IsNew => Visit.Kind == SiteVisitRules.NewSite;
         public bool HasBody => Numbers().Count > 0;
 
         /// <summary>The "Prepared for" card: the client's name, then only the details that were filled in.</summary>
@@ -212,8 +214,8 @@ internal sealed class SiteVisitPdfGenerator(IFileStorage storage) : ISiteVisitPd
             var has = new (string Key, bool On)[]
             {
                 ("cameras", Items("Camera").Count > 0),
-                ("equipment", FilledItems("Equipment").Count > 0),
-                ("stock", Items("Stock").Any(i => Filled(i) || !string.IsNullOrWhiteSpace(i.Name))),
+                ("equipment", !IsNew && FilledItems("Equipment").Count > 0),
+                ("stock", !IsNew && Items("Stock").Any(i => Filled(i) || !string.IsNullOrWhiteSpace(i.Name))),
                 ("materials", FilledItems("Material").Count > 0),
                 ("manpower", FilledItems("Manpower").Count > 0),
                 // Staff notes stay out of the client's copy.
@@ -371,7 +373,7 @@ internal sealed class SiteVisitPdfGenerator(IFileStorage storage) : ISiteVisitPd
                     });
                     h.Item().Extend().AlignBottom().Column(t =>
                     {
-                        t.Item().Text("CCTV SURVEY & ASSESSMENT").FontSize(8.5f).SemiBold().FontColor(Orange).LetterSpacing(0.3f);
+                        t.Item().Text(m.IsNew ? "NEW INSTALLATION SURVEY" : "CCTV SURVEY & ASSESSMENT").FontSize(8.5f).SemiBold().FontColor(Orange).LetterSpacing(0.3f);
                         t.Item().PaddingTop(10).Text(x =>
                         {
                             x.DefaultTextStyle(s => s.FontFamily(DocumentFonts.BrandHead).FontSize(52).ExtraBold().FontColor(Colors.White).LineHeight(1.02f));
@@ -688,7 +690,8 @@ internal sealed class SiteVisitPdfGenerator(IFileStorage storage) : ISiteVisitPd
 
     // ===== Sections =====
 
-    private static void CameraSection(IContainer c, Model m) => Sectioned(c, m.Num("cameras"), "Installed Existing Cameras", "Photo of each camera", col =>
+    private static void CameraSection(IContainer c, Model m) => Sectioned(c, m.Num("cameras"),
+        m.IsNew ? "Proposed Camera Locations" : "Installed Existing Cameras", m.IsNew ? "Photo of each location" : "Photo of each camera", col =>
     {
         var cameras = m.Items("Camera");
         var areas = m.Areas;
@@ -739,7 +742,8 @@ internal sealed class SiteVisitPdfGenerator(IFileStorage storage) : ISiteVisitPd
         col.Item().PaddingTop(10).ShowEntire().Border(0.8f).BorderColor(Line).CornerRadius(6).PaddingHorizontal(16).PaddingVertical(12).Row(r =>
         {
             r.Spacing(24);
-            r.RelativeItem().Element(x => Field(x, "Total Cameras", total.ToString(CultureInfo.InvariantCulture)));
+            r.RelativeItem().Element(x => Field(x, m.IsNew ? "Proposed Cameras" : "Total Cameras", total.ToString(CultureInfo.InvariantCulture)));
+            if (m.IsNew) { r.RelativeItem(2); return; } // nothing installed yet, so no working / faulty count
             r.RelativeItem().Element(x => Field(x, "Working", working.ToString(CultureInfo.InvariantCulture)));
             r.RelativeItem().Element(x => Field(x, "Faulty", faulty.ToString(CultureInfo.InvariantCulture)));
         });
@@ -757,9 +761,14 @@ internal sealed class SiteVisitPdfGenerator(IFileStorage storage) : ISiteVisitPd
                     on.Count(x => x.Condition == "Good").ToString(CultureInfo.InvariantCulture),
                     on.Count(x => x.Condition == "Fair").ToString(CultureInfo.InvariantCulture), on.Count(x => x.Condition == "Faulty").ToString(CultureInfo.InvariantCulture) };
             }).ToList();
-            col.Item().PaddingTop(10).ShowEntire().Element(x => Table(x,
-                ["#", "ZONE", "TOTAL", "DOME", "BULLET", "PTZ", "OTHER", "GOOD", "FAIR", "FAULTY"],
-                [-30, 2.2f, 1, 1, 1.1f, 1, 1.1f, 1, 1, 1.1f], rows, 0));
+            if (m.IsNew)
+                col.Item().PaddingTop(10).ShowEntire().Element(x => Table(x,
+                    ["#", "ZONE", "TOTAL", "DOME", "BULLET", "PTZ", "OTHER"],
+                    [-30, 2.6f, 1, 1, 1.1f, 1, 1.1f], rows.Select(r => r[..7]).ToList(), 0));
+            else
+                col.Item().PaddingTop(10).ShowEntire().Element(x => Table(x,
+                    ["#", "ZONE", "TOTAL", "DOME", "BULLET", "PTZ", "OTHER", "GOOD", "FAIR", "FAULTY"],
+                    [-30, 2.2f, 1, 1, 1.1f, 1, 1.1f, 1, 1, 1.1f], rows, 0));
         }
     });
 

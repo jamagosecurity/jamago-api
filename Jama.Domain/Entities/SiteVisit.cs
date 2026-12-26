@@ -13,6 +13,12 @@ public class SiteVisit : BaseEntity
     /// <summary>"Draft" while the technician is filling it in, "Submitted" once he hands it to the office.</summary>
     public string Status { get; set; } = "Draft";
 
+    /// <summary>
+    /// "Existing" — a survey of a system already on site (cameras with their condition, installed items, stock);
+    /// "New" — a new installation: proposed camera locations, materials and manpower only.
+    /// </summary>
+    public string Kind { get; set; } = "Existing";
+
     public DateOnly VisitDate { get; set; }
 
     // 1 — Customer details & location

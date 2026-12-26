@@ -12,6 +12,7 @@ public sealed class SiteVisitConfiguration : IEntityTypeConfiguration<SiteVisit>
         builder.Property(x => x.Number).HasMaxLength(30).IsRequired();
         builder.HasIndex(x => x.Number).IsUnique();
         builder.Property(x => x.Status).HasMaxLength(20).IsRequired();
+        builder.Property(x => x.Kind).HasMaxLength(20).IsRequired().HasDefaultValue("Existing");
         builder.Property(x => x.CustomerName).HasMaxLength(200);
         builder.Property(x => x.ContactPerson).HasMaxLength(200);
         builder.Property(x => x.Phone).HasMaxLength(60);

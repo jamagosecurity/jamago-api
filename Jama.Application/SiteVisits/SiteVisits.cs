@@ -30,7 +30,8 @@ public sealed record SiteVisitDto(
     IReadOnlyList<SiteVisitNote> Notes, string? EngineerName, string? CustomerRepName,
     SiteVisitMediaDto? EngineerSignature, SiteVisitMediaDto? CustomerSignature,
     string CreatedByName, DateTime CreatedAt, DateTime? UpdatedAt, string? UpdatedByName, DateTime? SubmittedAt,
-    IReadOnlyList<SiteVisitAreaDto> Areas, IReadOnlyList<SiteVisitItemDto> Items, bool CanEdit, bool CanManage, string ReportNote);
+    IReadOnlyList<SiteVisitAreaDto> Areas, IReadOnlyList<SiteVisitItemDto> Items, bool CanEdit, bool CanManage, string ReportNote,
+    string Kind);
 
 /// <summary>One card in the list. PartsDone counts the seven parts of the form ticked, with the same rules as the
 /// editor's ticks; CoverPhotoId is the first photo taken; CanDelete is the office, or the technician on his own draft.</summary>
@@ -38,7 +39,7 @@ public sealed record SiteVisitBriefDto(
     Guid Id, string Number, string Status, DateOnly VisitDate, string? CustomerName, string? SiteAddress, int Cameras,
     int Faulty, int Photos, int VoiceNotes, string CreatedByName, DateTime CreatedAt, DateTime? UpdatedAt, DateTime? SubmittedAt,
     Guid? CoverPhotoId, int Floors, int PartsDone, bool CanDelete,
-    int CoverRotation, double? CoverZoom, double? CoverX, double? CoverY);
+    int CoverRotation, double? CoverZoom, double? CoverX, double? CoverY, string Kind);
 
 public sealed record SiteVisitFile(Stream Content, string ContentType, string FileName);
 
@@ -47,6 +48,10 @@ public sealed record SiteVisitFile(Stream Content, string ContentType, string Fi
 public static class SiteVisitRules
 {
     public const string Draft = "Draft";
+    /// <summary>The two kinds of report: a survey of an existing system, or a new installation.</summary>
+    public const string ExistingSite = "Existing";
+    public const string NewSite = "New";
+    public static string KindOf(string? kind) => Pick(kind, [ExistingSite, NewSite]) ?? ExistingSite;
     public const string Submitted = "Submitted";
 
     public static readonly string[] Sections = ["Camera", "Equipment", "Stock", "Material", "Manpower"];
@@ -120,7 +125,7 @@ public static class SiteVisitRules
                 i.Remarks, i.Notes, i.SortOrder,
                 media.Where(m => m.ItemId == i.Id && m.Kind == "Photo").Select(ToDto).ToList(),
                 media.Where(m => m.ItemId == i.Id && m.Kind == "Voice").Select(ToDto).ToList())).ToList(),
-            CanEdit(user, v), CanManage(user), ReportNoteOf(v));
+            CanEdit(user, v), CanManage(user), ReportNoteOf(v), v.Kind);
     }
 
     /// <summary>The visit with its floors, rows and media: four small queries (tracking joins them up), never one wide join.</summary>
@@ -152,10 +157,12 @@ public static class SiteVisitRules
     /// Rows the paper form already prints — the four installed-equipment boxes and the three required-material
     /// lines — so the technician fills them in rather than typing them.
     /// </summary>
-    internal static IEnumerable<SiteVisitItem> Starters(Guid visitId, DateTime now)
+    internal static IEnumerable<SiteVisitItem> Starters(Guid visitId, DateTime now, string kind = ExistingSite)
     {
         var order = 0;
-        foreach (var (name, spec) in new[] { ("NVR", "Model / Ch."), ("Rack", "Size (U)"), ("UPS", "Rating (VA)"), ("Switch", "Ports / PoE") })
+        // A new site has nothing installed yet, so no installed-item rows to fill in.
+        var installed = kind == NewSite ? [] : new[] { ("NVR", "Model / Ch."), ("Rack", "Size (U)"), ("UPS", "Rating (VA)"), ("Switch", "Ports / PoE") };
+        foreach (var (name, spec) in installed)
             yield return new SiteVisitItem
             {
                 Id = Guid.CreateVersion7(), SiteVisitId = visitId, Section = "Equipment", Name = name, Kind = spec,
@@ -171,7 +178,8 @@ public static class SiteVisitRules
 
 // ===== Queries =====
 
-public sealed record GetSiteVisitsQuery(string? Search, string? Status, bool MineOnly) : IRequest<ApiResult<IReadOnlyList<SiteVisitBriefDto>>>;
+public sealed record GetSiteVisitsQuery(string? Search, string? Status, bool MineOnly, string? Kind = null)
+    : IRequest<ApiResult<IReadOnlyList<SiteVisitBriefDto>>>;
 
 public sealed class GetSiteVisitsHandler(IApplicationDbContext db, ICurrentUser user)
     : IRequestHandler<GetSiteVisitsQuery, ApiResult<IReadOnlyList<SiteVisitBriefDto>>>
@@ -182,6 +190,7 @@ public sealed class GetSiteVisitsHandler(IApplicationDbContext db, ICurrentUser 
         var q = db.SiteVisits.AsNoTracking();
         if (r.MineOnly) q = q.Where(v => v.CreatedById == user.UserId);
         if (SiteVisitRules.Pick(r.Status, [SiteVisitRules.Draft, SiteVisitRules.Submitted]) is { } status) q = q.Where(v => v.Status == status);
+        if (!string.IsNullOrWhiteSpace(r.Kind)) { var kind = SiteVisitRules.KindOf(r.Kind); q = q.Where(v => v.Kind == kind); }
         if (!string.IsNullOrWhiteSpace(r.Search))
         {
             var s = r.Search.Trim().ToLower();
@@ -205,15 +214,16 @@ public sealed class GetSiteVisitsHandler(IApplicationDbContext db, ICurrentUser 
                 v.CreatedByName, v.CreatedAt, v.UpdatedAt, v.SubmittedAt,
                 v.Media.Where(m => m.Kind == "Photo").OrderBy(m => m.CreatedAt).Select(m => (Guid?)m.Id).FirstOrDefault(),
                 v.Areas.Count,
-                // The seven ticks of the editor: customer, cameras, installed items, stock, materials, manpower, sign-off.
+                // The ticks of the editor: customer, cameras, installed items, stock, materials, manpower, sign-off.
+                // A new site has five: no installed items or stock, and its cameras have no condition.
                 (!string.IsNullOrEmpty(v.CustomerName) && !string.IsNullOrEmpty(v.SiteAddress)
                     && (!string.IsNullOrEmpty(v.ContactPerson) || !string.IsNullOrEmpty(v.Phone)) ? 1 : 0)
                 + (v.Items.Any(i => i.Section == "Camera") && v.Items.Where(i => i.Section == "Camera").All(i =>
-                    !string.IsNullOrEmpty(i.Kind) && !string.IsNullOrEmpty(i.Condition)
+                    !string.IsNullOrEmpty(i.Kind) && (v.Kind == SiteVisitRules.NewSite || !string.IsNullOrEmpty(i.Condition))
                     && v.Media.Any(m => m.ItemId == i.Id && m.Kind == "Photo")) ? 1 : 0)
-                + (v.Items.Any(i => i.Section == "Equipment")
+                + (v.Kind != SiteVisitRules.NewSite && v.Items.Any(i => i.Section == "Equipment")
                     && v.Items.Where(i => i.Section == "Equipment").All(i => !string.IsNullOrEmpty(i.Condition)) ? 1 : 0)
-                + (v.Items.Any(i => i.Section == "Stock")
+                + (v.Kind != SiteVisitRules.NewSite && v.Items.Any(i => i.Section == "Stock")
                     && v.Items.Where(i => i.Section == "Stock").All(i => !string.IsNullOrEmpty(i.Name) && i.Quantity != null) ? 1 : 0)
                 + (v.Items.Any(i => i.Section == "Material" && i.Quantity > 0) ? 1 : 0)
                 + (v.Items.Any(i => i.Section == "Manpower" && i.Quantity > 0 && i.Days > 0) ? 1 : 0)
@@ -224,7 +234,8 @@ public sealed class GetSiteVisitsHandler(IApplicationDbContext db, ICurrentUser 
                 v.Media.Where(m => m.Kind == "Photo").OrderBy(m => m.CreatedAt).Select(m => m.Rotation).FirstOrDefault(),
                 v.Media.Where(m => m.Kind == "Photo").OrderBy(m => m.CreatedAt).Select(m => m.CropZoom).FirstOrDefault(),
                 v.Media.Where(m => m.Kind == "Photo").OrderBy(m => m.CreatedAt).Select(m => m.CropX).FirstOrDefault(),
-                v.Media.Where(m => m.Kind == "Photo").OrderBy(m => m.CreatedAt).Select(m => m.CropY).FirstOrDefault()))
+                v.Media.Where(m => m.Kind == "Photo").OrderBy(m => m.CreatedAt).Select(m => m.CropY).FirstOrDefault(),
+                v.Kind))
             .ToListAsync(ct);
         return ApiResult<IReadOnlyList<SiteVisitBriefDto>>.Success(rows);
     }
@@ -260,7 +271,8 @@ public sealed class GetSiteVisitMediaHandler(IApplicationDbContext db, ICurrentU
 
 // ===== Report =====
 
-public sealed record CreateSiteVisitCommand(string? CustomerName, string? SiteAddress) : IRequest<ApiResult<SiteVisitDto>>;
+/// <param name="Kind">"Existing" (default) or "New".</param>
+public sealed record CreateSiteVisitCommand(string? CustomerName, string? SiteAddress, string? Kind = null) : IRequest<ApiResult<SiteVisitDto>>;
 
 public sealed class CreateSiteVisitHandler(IApplicationDbContext db, ICurrentUser user, TimeProvider clock)
     : IRequestHandler<CreateSiteVisitCommand, ApiResult<SiteVisitDto>>
@@ -275,6 +287,9 @@ public sealed class CreateSiteVisitHandler(IApplicationDbContext db, ICurrentUse
             Id = Guid.CreateVersion7(),
             Number = string.Create(CultureInfo.InvariantCulture, $"SV-JG-{next:00000}"),
             Status = SiteVisitRules.Draft,
+            Kind = SiteVisitRules.KindOf(r.Kind),
+            // The standard Note points are about an existing system, so a new site starts with an empty Note.
+            ReportNote = SiteVisitRules.KindOf(r.Kind) == SiteVisitRules.NewSite ? "" : null,
             VisitDate = SiteVisitRules.DohaToday(clock),
             CustomerName = SiteVisitRules.Clean(r.CustomerName, 200),
             SiteAddress = SiteVisitRules.Clean(r.SiteAddress, 500),
@@ -284,7 +299,7 @@ public sealed class CreateSiteVisitHandler(IApplicationDbContext db, ICurrentUse
             CreatedAt = now,
         };
         db.SiteVisits.Add(v);
-        db.SiteVisitItems.AddRange(SiteVisitRules.Starters(v.Id, now));
+        db.SiteVisitItems.AddRange(SiteVisitRules.Starters(v.Id, now, v.Kind));
         await db.SaveChangesAsync(ct);
         var saved = await SiteVisitRules.LoadAsync(db, v.Id, ct);
         return ApiResult<SiteVisitDto>.Success(SiteVisitRules.ToDto(saved!, user));

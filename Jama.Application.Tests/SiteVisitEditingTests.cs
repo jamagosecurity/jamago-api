@@ -162,4 +162,36 @@ public class SiteVisitEditingTests
         var points = SiteVisitRules.ReportNotePoints(new SiteVisit { ReportNote = "*  First\n\n- Second\n• Third\n   " });
         Assert.Equal(["First", "Second", "Third"], points);
     }
+
+    // ===== Existing site / New site =====
+
+    [Theory]
+    [InlineData("new", "New")]
+    [InlineData("Existing", "Existing")]
+    [InlineData(null, "Existing")]
+    [InlineData("whatever", "Existing")]
+    public void Report_kind_is_existing_unless_new(string? kind, string expected) =>
+        Assert.Equal(expected, SiteVisitRules.KindOf(kind));
+
+    [Fact]
+    public void A_new_site_starts_without_installed_item_rows()
+    {
+        var now = DateTime.UtcNow;
+        Assert.Contains(SiteVisitRules.Starters(Guid.NewGuid(), now), i => i.Section == "Equipment");
+        var fresh = SiteVisitRules.Starters(Guid.NewGuid(), now, SiteVisitRules.NewSite).ToList();
+        Assert.DoesNotContain(fresh, i => i.Section == "Equipment");
+        Assert.Contains(fresh, i => i.Section == "Material");
+    }
+
+    [Fact]
+    public async Task The_list_keeps_existing_and_new_sites_apart()
+    {
+        var (db, _, _, _, _, _) = await Seed();
+        db.Add(new SiteVisit { Id = Guid.NewGuid(), Number = "SV-T-2", Kind = SiteVisitRules.NewSite, CreatedById = Maker, CreatedByName = "Maker" });
+        await db.SaveChangesAsync();
+        var list = new GetSiteVisitsHandler(db, Office);
+        Assert.Equal(["SV-T-2"], (await list.Handle(new GetSiteVisitsQuery(null, null, false, "New"), default)).Data!.Select(x => x.Number));
+        Assert.Equal(["SV-T-1"], (await list.Handle(new GetSiteVisitsQuery(null, null, false, "Existing"), default)).Data!.Select(x => x.Number));
+        Assert.Equal(2, (await list.Handle(new GetSiteVisitsQuery(null, null, false), default)).Data!.Count);
+    }
 }
