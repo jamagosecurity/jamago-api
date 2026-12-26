@@ -16,7 +16,7 @@ using Jama.Domain.Enums;
 using Jama.Infrastructure.Data;
 using Microsoft.EntityFrameworkCore;
 
-namespace Jama.Application.Tests;
+namespace Jama.Application.Tests.TravelClaims;
 
 /// <summary>Uber bills from claim to payout: what a claim pays, who may act on it, and that every step is recorded.</summary>
 public class TravelClaimTests

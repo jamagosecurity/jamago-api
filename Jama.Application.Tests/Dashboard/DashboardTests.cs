@@ -5,7 +5,7 @@ using Jama.Domain.Enums;
 using Jama.Infrastructure.Data;
 using Microsoft.EntityFrameworkCore;
 
-namespace Jama.Application.Tests;
+namespace Jama.Application.Tests.Dashboard;
 
 /// <summary>The super admin's dashboard: Doha days and months, revenue, open invoices, technicians, mail, approvals.</summary>
 public class DashboardTests

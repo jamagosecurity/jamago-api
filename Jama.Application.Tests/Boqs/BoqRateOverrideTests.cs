@@ -4,7 +4,7 @@ using Jama.Domain.Enums;
 using Jama.Infrastructure.Data;
 using Microsoft.EntityFrameworkCore;
 
-namespace Jama.Application.Tests;
+namespace Jama.Application.Tests.Boqs;
 
 /// <summary>
 /// The rate on a quotation line defaults to the catalogue's and may be

@@ -1,6 +1,6 @@
 using Jama.Application.NonMoiJobs.Commands;
 
-namespace Jama.Application.Tests;
+namespace Jama.Application.Tests.NonMoiJobs;
 
 /// <summary>Each Non-MOI job carries the visit date and time the issuer chose.</summary>
 public class NonMoiJobScheduleTests

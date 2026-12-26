@@ -5,7 +5,7 @@ using Jama.Domain.Entities;
 using Jama.Infrastructure.Data;
 using Microsoft.EntityFrameworkCore;
 
-namespace Jama.Application.Tests;
+namespace Jama.Application.Tests.Mail;
 
 /// <summary>Administrators and mail.read holders reach every mailbox; other staff only the one on their profile.</summary>
 public class MailAccessTests

@@ -5,7 +5,7 @@ using Jama.Domain.Entities;
 using Jama.Infrastructure.Data;
 using Microsoft.EntityFrameworkCore;
 
-namespace Jama.Application.Tests;
+namespace Jama.Application.Tests.Profiles;
 
 /// <summary>A person's own picture and designation; an administrator may edit anyone's, nobody else may.</summary>
 public class ProfileTests

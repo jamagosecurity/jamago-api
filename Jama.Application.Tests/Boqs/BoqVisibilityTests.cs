@@ -4,7 +4,7 @@ using Jama.Application.Common;
 using Jama.Application.Common.Interfaces;
 using Jama.Domain.Enums;
 
-namespace Jama.Application.Tests;
+namespace Jama.Application.Tests.Boqs;
 
 /// <summary>
 /// Before this rule existed, the approval workflow controlled editing and

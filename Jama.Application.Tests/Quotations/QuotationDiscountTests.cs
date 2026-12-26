@@ -4,7 +4,7 @@ using Jama.Application.Quotations.Commands.CreateQuotation;
 using Jama.Domain.Entities;
 using Jama.Infrastructure.Documents;
 
-namespace Jama.Application.Tests;
+namespace Jama.Application.Tests.Quotations;
 
 /// <summary>
 /// The discount given on a finished quotation, in QAR, and the two things that

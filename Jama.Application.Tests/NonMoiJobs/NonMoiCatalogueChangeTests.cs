@@ -6,7 +6,7 @@ using Jama.Domain.Enums;
 using Jama.Infrastructure.Data;
 using Microsoft.EntityFrameworkCore;
 
-namespace Jama.Application.Tests;
+namespace Jama.Application.Tests.NonMoiJobs;
 
 /// <summary>
 /// Non-MOI technicians keep the Non-MOI inventory up to date as well as the office: they add items (live at once)

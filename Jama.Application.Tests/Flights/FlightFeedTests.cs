@@ -2,7 +2,7 @@ using System.Net;
 using System.Text.Json;
 using Jama.Infrastructure.Flights;
 
-namespace Jama.Application.Tests;
+namespace Jama.Application.Tests.Flights;
 
 public class FlightFeedTests
 {

@@ -7,7 +7,7 @@ using Jama.Infrastructure.Data;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Options;
 
-namespace Jama.Application.Tests;
+namespace Jama.Application.Tests.Mail;
 
 /// <summary>Sending, replying and forwarding from the company mailboxes: who may, what is checked, what is logged.</summary>
 public class MailSendTests

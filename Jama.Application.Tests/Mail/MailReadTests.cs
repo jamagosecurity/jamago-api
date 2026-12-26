@@ -4,7 +4,7 @@ using Jama.Domain.Entities;
 using Jama.Infrastructure.Data;
 using Microsoft.EntityFrameworkCore;
 
-namespace Jama.Application.Tests;
+namespace Jama.Application.Tests.Mail;
 
 /// <summary>Read / unread: set here at once, and passed to the mail server so every mail app agrees.</summary>
 public class MailReadTests

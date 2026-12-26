@@ -3,7 +3,7 @@ using Jama.Domain.Entities;
 using Jama.Infrastructure.Data;
 using Microsoft.EntityFrameworkCore;
 
-namespace Jama.Application.Tests;
+namespace Jama.Application.Tests.Contacts;
 
 public class ContactDeleteTests
 {

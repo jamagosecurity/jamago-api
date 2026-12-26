@@ -11,7 +11,7 @@ using Jama.Domain.Enums;
 using Jama.Infrastructure.Data;
 using Microsoft.EntityFrameworkCore;
 
-namespace Jama.Application.Tests;
+namespace Jama.Application.Tests.Boqs;
 
 /// <summary>
 /// Building a quotation and deciding on one are different jobs held by different
@@ -94,17 +94,17 @@ public class BoqApprovalWorkflowTests
 
     private static TimeProvider Clock => TimeProvider.System;
 
-    private static Task<Common.Models.ApiResult<BoqDto>> SubmitAsync(
+    private static Task<Jama.Application.Common.Models.ApiResult<BoqDto>> SubmitAsync(
         ApplicationDbContext context, Guid id, ICurrentUser actor) =>
         new SubmitBoqCommandHandler(context, actor, Clock)
             .Handle(new SubmitBoqCommand(id), CancellationToken.None);
 
-    private static Task<Common.Models.ApiResult<BoqDto>> ApproveAsync(
+    private static Task<Jama.Application.Common.Models.ApiResult<BoqDto>> ApproveAsync(
         ApplicationDbContext context, Guid id, ICurrentUser actor) =>
         new ApproveBoqCommandHandler(context, actor, Clock)
             .Handle(new ApproveBoqCommand { Id = id }, CancellationToken.None);
 
-    private static Task<Common.Models.ApiResult<BoqDto>> RejectAsync(
+    private static Task<Jama.Application.Common.Models.ApiResult<BoqDto>> RejectAsync(
         ApplicationDbContext context, Guid id, ICurrentUser actor, string reason) =>
         new RejectBoqCommandHandler(context, actor, Clock)
             .Handle(new RejectBoqCommand { Id = id, Reason = reason }, CancellationToken.None);

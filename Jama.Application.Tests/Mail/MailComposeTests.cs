@@ -5,7 +5,7 @@ using Jama.Application.Options;
 using Jama.Infrastructure.Data;
 using Microsoft.EntityFrameworkCore;
 
-namespace Jama.Application.Tests;
+namespace Jama.Application.Tests.Mail;
 
 /// <summary>The mail editor: formatting is kept but cleaned, Bcc stays hidden, attachments go out with the message.</summary>
 public class MailComposeTests

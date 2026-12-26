@@ -10,7 +10,7 @@ using Jama.Domain.Enums;
 using Jama.Infrastructure.Data;
 using Microsoft.EntityFrameworkCore;
 
-namespace Jama.Application.Tests;
+namespace Jama.Application.Tests.Drawings;
 
 /// <summary>
 /// Drafting a drawing and deciding on one are different jobs, on the same split
@@ -73,17 +73,17 @@ public class DrawingApprovalWorkflowTests
 
     private static TimeProvider Clock => TimeProvider.System;
 
-    private static Task<Common.Models.ApiResult<DrawingDto>> SubmitAsync(
+    private static Task<Jama.Application.Common.Models.ApiResult<DrawingDto>> SubmitAsync(
         ApplicationDbContext context, Guid id, ICurrentUser actor) =>
         new SubmitDrawingCommandHandler(context, actor, Clock)
             .Handle(new SubmitDrawingCommand(id), CancellationToken.None);
 
-    private static Task<Common.Models.ApiResult<DrawingDto>> ApproveAsync(
+    private static Task<Jama.Application.Common.Models.ApiResult<DrawingDto>> ApproveAsync(
         ApplicationDbContext context, Guid id, ICurrentUser actor) =>
         new ApproveDrawingCommandHandler(context, actor, Clock)
             .Handle(new ApproveDrawingCommand(id), CancellationToken.None);
 
-    private static Task<Common.Models.ApiResult<DrawingDto>> RejectAsync(
+    private static Task<Jama.Application.Common.Models.ApiResult<DrawingDto>> RejectAsync(
         ApplicationDbContext context, Guid id, ICurrentUser actor, string reason) =>
         new RejectDrawingCommandHandler(context, actor, Clock)
             .Handle(new RejectDrawingCommand { Id = id, Reason = reason }, CancellationToken.None);

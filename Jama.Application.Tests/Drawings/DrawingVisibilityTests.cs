@@ -3,7 +3,7 @@ using Jama.Application.Common.Interfaces;
 using Jama.Application.Drawings;
 using Jama.Domain.Enums;
 
-namespace Jama.Application.Tests;
+namespace Jama.Application.Tests.Drawings;
 
 /// <summary>Mirrors BoqVisibilityTests — see there for the reasoning. A
 /// drawing's files carry the same leak as a quotation's PDF.</summary>

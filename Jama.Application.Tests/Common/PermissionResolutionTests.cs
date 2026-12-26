@@ -1,6 +1,6 @@
 using Jama.Application.Common;
 
-namespace Jama.Application.Tests;
+namespace Jama.Application.Tests.Common;
 
 /// <summary>
 /// Permissions.EffectiveFor decides what every account may do, and the technician

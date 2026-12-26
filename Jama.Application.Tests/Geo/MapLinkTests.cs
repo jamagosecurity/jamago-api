@@ -1,7 +1,7 @@
 using Jama.Application.Geo;
 using Jama.Infrastructure.Geo;
 
-namespace Jama.Application.Tests;
+namespace Jama.Application.Tests.Geo;
 
 public class MapLinkTests
 {

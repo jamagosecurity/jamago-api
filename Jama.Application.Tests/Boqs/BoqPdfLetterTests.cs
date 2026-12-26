@@ -2,7 +2,7 @@ using Jama.Application.Common.Interfaces;
 using Jama.Infrastructure.Documents;
 using UglyToad.PdfPig;
 
-namespace Jama.Application.Tests;
+namespace Jama.Application.Tests.Boqs;
 
 /// <summary>
 /// The quotation's commercial offer is a one-page letter — the signature must never spill onto a page of its own. A

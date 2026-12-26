@@ -2,7 +2,7 @@ using Jama.Application.Common.Interfaces;
 using Jama.Infrastructure.Documents;
 using UglyToad.PdfPig;
 
-namespace Jama.Application.Tests;
+namespace Jama.Application.Tests.Boqs;
 
 /// <summary>The priced pages run as one compact list: many items per page, a section title never left alone at the
 /// foot of a page, and quotes with photos, notes or an empty section still print.</summary>

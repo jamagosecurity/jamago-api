@@ -3,7 +3,7 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Infrastructure;
 using Microsoft.EntityFrameworkCore.Migrations;
 
-namespace Jama.Application.Tests;
+namespace Jama.Application.Tests.Dia;
 
 public sealed class DiaMigrationTests
 {

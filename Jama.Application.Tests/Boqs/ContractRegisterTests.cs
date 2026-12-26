@@ -10,7 +10,7 @@ using Jama.Infrastructure.Data;
 using Jama.Infrastructure.Documents;
 using Microsoft.EntityFrameworkCore;
 
-namespace Jama.Application.Tests;
+namespace Jama.Application.Tests.Boqs;
 
 /// <summary>
 /// The contract register: "Create contract" makes the contract and records who made it, every later save records

@@ -4,10 +4,9 @@
 #
 #   bash scripts/deploy-all.sh
 #
-# The macOS counterpart of deploy-all.ps1. The .ps1 scripts are kept for a
-# Windows machine; they cannot run here, and neither can the Node bootstrap
-# that `npm run build` fires (it downloads a win-x64 Node and unzips it with
-# PowerShell), which is why the Angular build calls ng directly below.
+# The Node bootstrap that `npm run build` fires cannot run on macOS (it
+# downloads a win-x64 Node and unzips it with PowerShell), which is why the
+# Angular build calls ng directly below.
 #
 # ssh and scp each prompt for the VPS root password, so run this from a
 # terminal you can type into. Nothing here is destructive locally.

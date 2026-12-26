@@ -6,7 +6,7 @@ using Jama.Domain.Entities;
 using Jama.Infrastructure.Data;
 using Microsoft.EntityFrameworkCore;
 
-namespace Jama.Application.Tests;
+namespace Jama.Application.Tests.MoiJobs;
 
 /// <summary>Files the MOI admin attaches to a job for the technician: stored compressed, opened as the original, and
 /// only by the MOI admins and the technician the job is assigned to.</summary>

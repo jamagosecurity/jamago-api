@@ -15,7 +15,7 @@ using Jama.Infrastructure.Data;
 using Jama.Infrastructure.Security;
 using Microsoft.EntityFrameworkCore;
 
-namespace Jama.Application.Tests;
+namespace Jama.Application.Tests.ClientRegistrations;
 
 public sealed class ClientRegistrationTests
 {

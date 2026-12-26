@@ -7,7 +7,7 @@ using Jama.Domain.Entities;
 using Jama.Infrastructure.Data;
 using Microsoft.EntityFrameworkCore;
 
-namespace Jama.Application.Tests;
+namespace Jama.Application.Tests.CashHandovers;
 
 /// <summary>The accountant's panel: cash handed over at the end of the day, per person, MOI and Non-MOI kept apart.</summary>
 public class CashHandoverTests

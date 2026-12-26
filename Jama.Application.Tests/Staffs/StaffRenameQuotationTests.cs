@@ -7,7 +7,7 @@ using Jama.Domain.Enums;
 using Jama.Infrastructure.Data;
 using Microsoft.EntityFrameworkCore;
 
-namespace Jama.Application.Tests;
+namespace Jama.Application.Tests.Staffs;
 
 /// <summary>A staff member is renamed (or gets a new email): their quotations and quotation history show the new name.</summary>
 public class StaffRenameQuotationTests

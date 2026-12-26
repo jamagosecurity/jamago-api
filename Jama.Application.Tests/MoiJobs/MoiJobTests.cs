@@ -6,7 +6,7 @@ using Jama.Domain.Entities;
 using Jama.Infrastructure.Data;
 using Microsoft.EntityFrameworkCore;
 
-namespace Jama.Application.Tests;
+namespace Jama.Application.Tests.MoiJobs;
 
 /// <summary>MOI jobs: admin issues one to a single technician, who alone sees it.</summary>
 public class MoiJobTests

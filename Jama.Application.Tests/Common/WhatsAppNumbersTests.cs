@@ -1,6 +1,6 @@
 using Jama.Application.Common;
 
-namespace Jama.Application.Tests;
+namespace Jama.Application.Tests.Common;
 
 /// <summary>Customer numbers are typed any which way; WhatsApp needs "+<country><number>". Qatar is the default country.</summary>
 public class WhatsAppNumbersTests

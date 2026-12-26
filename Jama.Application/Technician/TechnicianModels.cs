@@ -207,15 +207,6 @@ public sealed record KpoiDetailDto(
     string? Lens,
     string? HardDisc);
 
-public sealed record SaveTechnicianInspectionDraftRequest(
-    Guid InspectionId,
-    IReadOnlyList<CameraDetailDto> Cameras,
-    NetworkDetailDto? Network,
-    VmsDetailDto? Vms,
-    UpsGeneralDetailDto? UpsGeneral,
-    AnprConfigurationDto? Anpr,
-    KpoiDetailDto? Kpoi);
-
 public sealed record TechnicianInspectionHistoryDto(
     Guid Id,
     Guid TechnicianInspectionId,

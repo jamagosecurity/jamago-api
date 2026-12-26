@@ -4,7 +4,7 @@ using Jama.Domain.Enums;
 using Jama.Infrastructure.Data;
 using Microsoft.EntityFrameworkCore;
 
-namespace Jama.Application.Tests;
+namespace Jama.Application.Tests.Dia;
 
 /// <summary>
 /// Permanent delete is the one DIA action with nothing to undo it, so these cover

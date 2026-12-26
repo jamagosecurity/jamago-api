@@ -1,6 +1,6 @@
 using Jama.Application.TravelClaims;
 
-namespace Jama.Application.Tests;
+namespace Jama.Application.Tests.TravelClaims;
 
 /// <summary>Reading Uber receipts: the total (not the subtotal), the date, the pickup time and the two places.</summary>
 public class UberReceiptParserTests

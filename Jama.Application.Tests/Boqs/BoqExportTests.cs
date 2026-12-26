@@ -12,7 +12,7 @@ using Microsoft.EntityFrameworkCore;
 using SixLabors.ImageSharp.PixelFormats;
 using W = DocumentFormat.OpenXml.Wordprocessing;
 
-namespace Jama.Application.Tests;
+namespace Jama.Application.Tests.Boqs;
 
 /// <summary>
 /// The quotation downloads as PDF, Excel or Word. Word is the whole quotation (cover, letter with terms, items with

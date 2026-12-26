@@ -9,7 +9,7 @@ using Jama.Infrastructure.Data;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Options;
 
-namespace Jama.Application.Tests;
+namespace Jama.Application.Tests.MoiJobs;
 
 /// <summary>Closing a MOI deal: who may, what is checked, and that the client is never sent the same thing twice.</summary>
 public class MoiJobClosingTests

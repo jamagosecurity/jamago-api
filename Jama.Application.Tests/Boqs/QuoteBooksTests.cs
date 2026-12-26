@@ -10,7 +10,7 @@ using Jama.Domain.Enums;
 using Jama.Infrastructure.Data;
 using Microsoft.EntityFrameworkCore;
 
-namespace Jama.Application.Tests;
+namespace Jama.Application.Tests.Boqs;
 
 /// <summary>
 /// MOI quotations and Non-MOI &amp; Villa quotations are two separate books, each with its own inventory.

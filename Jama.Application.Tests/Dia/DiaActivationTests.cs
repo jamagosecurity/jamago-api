@@ -13,7 +13,7 @@ using Jama.Domain.Entities;
 using Jama.Domain.Enums;
 using Microsoft.Extensions.Logging.Abstractions;
 
-namespace Jama.Application.Tests;
+namespace Jama.Application.Tests.Dia;
 
 public sealed class DiaActivationTests
 {

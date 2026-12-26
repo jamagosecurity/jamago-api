@@ -6,7 +6,7 @@ using Jama.Domain.Entities;
 using Jama.Infrastructure.Data;
 using Microsoft.EntityFrameworkCore;
 
-namespace Jama.Application.Tests;
+namespace Jama.Application.Tests.SiteVisits;
 
 /// <summary>Editing after submit, camera types and photo framing on site visit reports.</summary>
 public class SiteVisitEditingTests

@@ -1,7 +1,7 @@
 using Jama.Application.Dia;
 using Jama.Application.Technician;
 
-namespace Jama.Application.Tests;
+namespace Jama.Application.Tests.Dia;
 
 /// <summary>
 /// The quarter a site is in follows the calendar from its activation date, and a

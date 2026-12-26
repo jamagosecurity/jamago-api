@@ -12,7 +12,7 @@ using Jama.Infrastructure.Documents;
 using Microsoft.EntityFrameworkCore;
 using UglyToad.PdfPig;
 
-namespace Jama.Application.Tests;
+namespace Jama.Application.Tests.Proformas;
 
 /// <summary>
 /// The administrator's section: every quotation in any status, and the short proforma invoice of each — a kept

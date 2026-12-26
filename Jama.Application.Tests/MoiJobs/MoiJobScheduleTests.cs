@@ -1,6 +1,6 @@
 using Jama.Application.MoiJobs.Commands;
 
-namespace Jama.Application.Tests;
+namespace Jama.Application.Tests.MoiJobs;
 
 /// <summary>Each MOI job carries the visit date and time the issuer chose.</summary>
 public class MoiJobScheduleTests

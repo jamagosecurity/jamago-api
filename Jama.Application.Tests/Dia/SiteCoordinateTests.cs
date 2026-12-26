@@ -2,7 +2,7 @@ using Jama.Application.Dia;
 using Jama.Application.Dia.Commands.CreateDiaInspection;
 using Jama.Application.Dia.Commands.UpdateDiaInspection;
 
-namespace Jama.Application.Tests;
+namespace Jama.Application.Tests.Dia;
 
 /// <summary>
 /// The site pin drives the technician's Navigate button, so a pin that saves has

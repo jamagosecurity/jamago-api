@@ -7,7 +7,7 @@ using Jama.Domain.Enums;
 using Jama.Infrastructure.Data;
 using Microsoft.EntityFrameworkCore;
 
-namespace Jama.Application.Tests;
+namespace Jama.Application.Tests.Boqs;
 
 /// <summary>Deleting a quotation is soft: hidden everywhere, kept in the database, number never reused.</summary>
 public class DeleteBoqTests

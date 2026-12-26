@@ -5,7 +5,7 @@ using Jama.Domain.Entities;
 using Jama.Infrastructure.Data;
 using Microsoft.EntityFrameworkCore;
 
-namespace Jama.Application.Tests;
+namespace Jama.Application.Tests.MoiJobs;
 
 /// <summary>Money received for a MOI job: cash with who collected it, online with its receipt, by Doha day.</summary>
 public class MoiJobPaymentTests

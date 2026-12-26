@@ -6,7 +6,7 @@ using Jama.Domain.Enums;
 using Jama.Infrastructure.Data;
 using Microsoft.EntityFrameworkCore;
 
-namespace Jama.Application.Tests;
+namespace Jama.Application.Tests.Boqs;
 
 /// <summary>The quotation PDF signature carries the preparer's name, email and designation from their account, as it is today.</summary>
 public class BoqPdfDesignationTests

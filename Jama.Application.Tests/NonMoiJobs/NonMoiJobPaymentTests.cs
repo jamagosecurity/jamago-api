@@ -5,7 +5,7 @@ using Jama.Domain.Entities;
 using Jama.Infrastructure.Data;
 using Microsoft.EntityFrameworkCore;
 
-namespace Jama.Application.Tests;
+namespace Jama.Application.Tests.NonMoiJobs;
 
 /// <summary>Money received for a Non-MOI job: cash with who collected it, online with its receipt, by Doha day.</summary>
 public class NonMoiJobPaymentTests

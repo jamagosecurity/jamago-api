@@ -7,7 +7,7 @@ using Jama.Infrastructure.Data;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Options;
 
-namespace Jama.Application.Tests;
+namespace Jama.Application.Tests.Auth;
 
 /// <summary>Forgot password: a one-time, expiring emailed link; never reveals whether an address has an account.</summary>
 public class PasswordResetTests

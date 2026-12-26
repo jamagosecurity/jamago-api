@@ -2,7 +2,7 @@ using Jama.Application.Options;
 using Jama.Application.VipClients.Commands.UploadVipDocument;
 using Microsoft.Extensions.Options;
 
-namespace Jama.Application.Tests;
+namespace Jama.Application.Tests.VipClients;
 
 /// <summary>
 /// These rules used to live inline in the handler, so nothing covered them.

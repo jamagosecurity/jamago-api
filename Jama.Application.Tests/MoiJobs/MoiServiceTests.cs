@@ -5,7 +5,7 @@ using Jama.Domain.Entities;
 using Jama.Infrastructure.Data;
 using Microsoft.EntityFrameworkCore;
 
-namespace Jama.Application.Tests;
+namespace Jama.Application.Tests.MoiJobs;
 
 /// <summary>The MOI price list is its own list: separate from the Non-MOI services and used for MOI jobs only.</summary>
 public class MoiServiceTests

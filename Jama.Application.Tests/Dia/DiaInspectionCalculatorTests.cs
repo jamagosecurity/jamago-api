@@ -8,7 +8,7 @@ using Jama.Application.Dia.Queries.GetDiaHistory;
 using Jama.Application.Dia.Queries.GetDiaInspection;
 using Jama.Application.Dia.Queries.GetDiaInspections;
 
-namespace Jama.Application.Tests;
+namespace Jama.Application.Tests.Dia;
 
 public sealed class DiaInspectionCalculatorTests
 {

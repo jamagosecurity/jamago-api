@@ -20,7 +20,7 @@ using Jama.Domain.Enums;
 using Jama.Infrastructure.Data;
 using Microsoft.EntityFrameworkCore;
 
-namespace Jama.Application.Tests;
+namespace Jama.Application.Tests.Maintenance;
 
 /// <summary>
 /// The maintenance ticket lifecycle: filing (by anyone authenticated) a
