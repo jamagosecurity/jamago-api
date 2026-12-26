@@ -2,6 +2,7 @@ using System.Globalization;
 using Jama.Application.Common;
 using Jama.Application.Common.Interfaces;
 using Jama.Application.Common.Models;
+using Jama.Domain.Enums;
 using MediatR;
 using Microsoft.EntityFrameworkCore;
 
@@ -152,6 +153,7 @@ public sealed class GetBoqPdfQueryHandler(
             TermsOverrideAr = boq.TermsAndConditionsAr,
             TermsLanguage = request.TermsLanguage,
             PreparedByDesignation = string.IsNullOrWhiteSpace(designation) ? null : designation.Trim(),
+            ShopLayout = boq.Kind == BoqKind.NonMoi,
         };
 
         var content = request.Format switch

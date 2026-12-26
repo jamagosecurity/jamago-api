@@ -424,6 +424,10 @@ public sealed class BoqPdfGenerator : IBoqPdfGenerator
     {
         DocumentFonts.EnsureRegistered();
 
+        if (model.ShopLayout)
+            return Document.Create(container => BoqShopQuotationLayout.Compose(container, model, ComposeDraftStamp))
+                .GeneratePdf();
+
         return Document.Create(container =>
         {
             // Three page definitions, in the order a client reads them: the cover

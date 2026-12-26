@@ -101,6 +101,11 @@ public sealed record BoqPdfModel(
     /// the account when the PDF is made, so a profile change shows on every quotation. Printed under the name in
     /// the signature; null or blank prints nothing.</summary>
     public string? PreparedByDesignation { get; init; }
+
+    /// <summary>Non-MOI quotations print in the shop layout customers know from EyeOnTask: one "Quotation" page
+    /// with the customer boxes, a picture column, then totals, terms, bank details and the brand strip. No cover
+    /// and no terms letter. MOI and Villa quotations keep the proposal layout.</summary>
+    public bool ShopLayout { get; init; }
 }
 
 public interface IBoqPdfGenerator
