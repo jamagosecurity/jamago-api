@@ -668,8 +668,9 @@ internal sealed class SiteVisitPdfGenerator(IFileStorage storage) : ISiteVisitPd
             t.Header(h =>
             {
                 foreach (var head in headers)
-                    h.Cell().Background(Blue).PaddingVertical(7).PaddingHorizontal(8).Text(head).FontSize(7.5f).Bold()
-                        .FontColor(Colors.White).LetterSpacing(0.06f);
+                    // Light, so it prints clean: a pale band a shade deeper than the striped rows, navy text, a line under.
+                    h.Cell().Background("E1E9F6").BorderBottom(0.9f).BorderColor(Line).PaddingVertical(7).PaddingHorizontal(8)
+                        .Text(head).FontSize(7.5f).Bold().FontColor(NavyDeep).LetterSpacing(0.06f);
             });
             var count = Math.Max(rows.Count, minRows);
             for (var r = 0; r < count; r++)
