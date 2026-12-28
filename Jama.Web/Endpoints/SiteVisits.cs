@@ -32,6 +32,7 @@ public sealed class SiteVisits : EndpointGroupBase
             .MapDelete(DeleteArea, "{id:guid}/areas/{areaId:guid}", permission: access)
             .MapPost(AddItem, "{id:guid}/items", permission: access)
             .MapPut(UpdateItem, "{id:guid}/items/{itemId:guid}", permission: access)
+            .MapPut(ReorderItems, "{id:guid}/items/order", permission: access)
             .MapDelete(DeleteItem, "{id:guid}/items/{itemId:guid}", permission: access)
             .MapPost(Upload, "{id:guid}/media", permission: access, allowFileUpload: true)
             .MapGet(OpenMedia, "media/{mediaId:guid}", permission: AuthorizationPolicies.SiteVisitRead)
@@ -77,6 +78,9 @@ public sealed class SiteVisits : EndpointGroupBase
 
     public async Task<IResult> UpdateItem(ISender s, Guid id, Guid itemId, SaveSiteVisitItemCommand c, CancellationToken ct) =>
         Reply(await s.Send(c with { VisitId = id, ItemId = itemId }, ct));
+
+    public async Task<IResult> ReorderItems(ISender s, Guid id, ReorderSiteVisitItemsCommand c, CancellationToken ct) =>
+        Reply(await s.Send(c with { VisitId = id }, ct));
 
     public async Task<IResult> DeleteItem(ISender s, Guid id, Guid itemId, CancellationToken ct) =>
         Reply(await s.Send(new DeleteSiteVisitItemCommand(id, itemId), ct));

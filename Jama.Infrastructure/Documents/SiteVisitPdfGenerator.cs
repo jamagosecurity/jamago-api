@@ -532,12 +532,31 @@ internal sealed class SiteVisitPdfGenerator(IFileStorage storage) : ISiteVisitPd
             // The zone is the heading above, so the card names just the spot.
             string.IsNullOrWhiteSpace(cam.Name) ? null : cam.Name.Trim(),
             [(cam.BrandModel, null, false)],
-            m.ForClient ? null : cam.Notes, compact);
+            m.ForClient || IsLongNote(cam.Notes) ? null : cam.Notes, compact);
+
+    /// <summary>A comment too long for the card (it is then printed under the row by <see cref="LongNote"/>).</summary>
+    private static bool IsLongNote(string? note) =>
+        !string.IsNullOrWhiteSpace(note) && (note.Trim().Length > 240 || note.Trim().Count(ch => ch == '\n') >= 4);
+
+    /// <summary>A camera's long comment, whole and full width: the CAM chip, the spot, then the text highlighted.</summary>
+    private static void LongNote(IContainer c, string pill, string? place, string note) =>
+        c.Border(0.8f).BorderColor(Line).CornerRadius(6).PaddingHorizontal(8).PaddingVertical(6).Column(col =>
+        {
+            col.Item().Row(r =>
+            {
+                r.AutoItem().AlignMiddle().Background(Blue).CornerRadius(3).PaddingHorizontal(4).PaddingVertical(1)
+                    .Text(pill).FontSize(6.5f).Bold().FontColor(Colors.White);
+                if (!string.IsNullOrWhiteSpace(place))
+                    r.RelativeItem().PaddingLeft(5).AlignMiddle().Text(place.Trim()).FontSize(7.5f).SemiBold().FontColor(Ink);
+            });
+            col.Item().PaddingTop(4).Text(t =>
+                t.Span($" {note.Trim().ReplaceLineEndings("\n")} ").FontSize(7f).Italic().Medium().FontColor(Ink).BackgroundColor("FFE94D").LineHeight(1.35f));
+        });
 
     /// <summary>A square photo card: the photo, then its caption.</summary>
     private static void PhotoTile(IContainer c, Model m, SiteVisitItem item, string pill, string pillColor,
         IReadOnlyList<(string? Text, string? Color, bool Bold)> facts, string? title,
-        IReadOnlyList<(string? Text, string? Color, bool Bold)> details, string? note = null, bool compact = false) =>
+        IReadOnlyList<(string? Text, string? Color, bool Bold)> details, string? note = null, bool compact = false, bool full = false) =>
         c.Border(0.8f).BorderColor(Line).CornerRadius(6).Column(card =>
         {
             var photo = m.FirstPhoto(item);
@@ -559,7 +578,7 @@ internal sealed class SiteVisitPdfGenerator(IFileStorage storage) : ISiteVisitPd
             });
             var extra = m.PhotoCount(item) - 1;
             card.Item().Element(x => Caption(x, pill, pillColor, extra > 0 ? $"+{extra}" : null,
-                t => Spans(t, facts), title, t => Spans(t, details), note));
+                t => Spans(t, facts), title, t => Spans(t, details), note, full));
         });
 
     /// <summary>
@@ -567,7 +586,7 @@ internal sealed class SiteVisitPdfGenerator(IFileStorage storage) : ISiteVisitPd
     /// the reference chip with the key facts on the right, then the title, then one quiet line.
     /// </summary>
     private static void Caption(IContainer c, string pill, string pillColor, string? beside,
-        Action<TextDescriptor> facts, string? title, Action<TextDescriptor>? details, string? note = null) =>
+        Action<TextDescriptor> facts, string? title, Action<TextDescriptor>? details, string? note = null, bool full = false) =>
         c.BorderTop(0.8f).BorderColor(Line).PaddingHorizontal(6).PaddingTop(3.5f).PaddingBottom(4).Column(cap =>
         {
             cap.Item().Row(r =>
@@ -584,23 +603,23 @@ internal sealed class SiteVisitPdfGenerator(IFileStorage storage) : ISiteVisitPd
                     facts(t);
                 });
             });
-            cap.Item().PaddingTop(2).Text(string.IsNullOrWhiteSpace(title) ? " " : title.Trim())
-                .FontSize(7.5f).SemiBold().FontColor(Ink).ClampLines(1);
+            var name = cap.Item().PaddingTop(2).Text(string.IsNullOrWhiteSpace(title) ? " " : title.Trim())
+                .FontSize(7.5f).SemiBold().FontColor(Ink);
+            if (!full) name.ClampLines(1);
             if (details is not null)
                 cap.Item().PaddingTop(1).Text(t =>
                 {
-                    t.ClampLines(1);
+                    if (!full) t.ClampLines(1);
                     t.DefaultTextStyle(x => x.FontSize(6.5f).FontColor(Label));
                     details(t);
                 });
             // The note written for this camera, only when there is one (no label, no empty line otherwise).
-            // One line here; the full text is in the Field Notes table.
+            // Printed whole, with its own line breaks: the PDF has no other place for it (user, 2026-12-28).
             if (!string.IsNullOrWhiteSpace(note))
                 cap.Item().PaddingTop(2).Text(t =>
                 {
-                    t.ClampLines(1);
                     // Yellow highlighter behind the words, like a marked note on paper.
-                    t.Span($" {note.Trim().ReplaceLineEndings(" ")} ").FontSize(6.5f).Italic().Medium().FontColor(Ink).BackgroundColor("FFE94D");
+                    t.Span($" {note.Trim().ReplaceLineEndings("\n")} ").FontSize(6.5f).Italic().Medium().FontColor(Ink).BackgroundColor("FFE94D");
                 });
         });
 
@@ -731,6 +750,11 @@ internal sealed class SiteVisitPdfGenerator(IFileStorage storage) : ISiteVisitPd
                             foreach (var cam in chunk) row.RelativeItem().Element(x => CameraTile(x, m, cam, compact));
                             for (var k = chunk.Length; k < PerRow; k++) row.RelativeItem();
                         });
+                        // A long comment does not fit in a quarter-width card: it is printed whole, full width, under
+                        // its row (it may run on to the next page), marked with the camera's number.
+                        if (!m.ForClient)
+                            foreach (var cam in chunk.Where(x => IsLongNote(x.Notes)))
+                                rows.Item().Element(x => LongNote(x, m.Refs.GetValueOrDefault(cam.Id, ""), cam.Name, cam.Notes!));
                     }
                 });
             });
@@ -775,18 +799,29 @@ internal sealed class SiteVisitPdfGenerator(IFileStorage storage) : ISiteVisitPd
 
     private static void EquipmentSection(IContainer c, Model m) => Sectioned(c, m.Num("equipment"), "Installed CCTV Items", null, col =>
     {
-        var items = m.FilledItems("Equipment");
-        // The table first: it splits row by row, so it fills whatever is left of the page.
-        col.Item().Element(x => Table(x,
-            ["#", "ITEM", "BRAND / MODEL", "QTY", "CONDITION", "REMARKS"], [-30, 1.2f, 2f, -50, 1.1f, 1.6f],
-            items.Select(i => new[] { null, i.Name, i.BrandModel, Qty(i.Quantity), i.Condition, i.Remarks }).ToList(), 0));
-        // Then the photos, numbered as in the table.
-        var shots = items.Select((i, k) => (Item: i, No: k + 1)).Where(x => m.PhotoCount(x.Item) > 0).ToList();
-        if (shots.Count > 0)
-            col.Item().PaddingTop(10).Element(x => Grid(x, shots, (cell, s) => PhotoTile(cell, m, s.Item, $"ITEM {s.No}", Orange,
-                [(s.Item.Quantity is > 0 ? $"Qty {Qty(s.Item.Quantity)}" : null, Ink, true), (s.Item.Condition, ConditionColor(s.Item.Condition), true)],
-                s.Item.Name,
-                [(s.Item.BrandModel, null, false)])));
+        // No table (user, 2026-12-28): every item is one card with its photo and everything written for it —
+        // the full name, the Details, brand / model and remarks — numbered in the order set on the screen.
+        var items = m.FilledItems("Equipment").Select((i, k) => (Item: i, No: k + 1)).ToList();
+        col.Item().Column(rows =>
+        {
+            rows.Spacing(6);
+            foreach (var chunk in items.Chunk(PerRow))
+            {
+                // A row where no item has a photo prints short boxes instead of big empty squares.
+                var compact = chunk.All(s => m.FirstPhoto(s.Item) is null);
+                rows.Item().ShowEntire().Row(row =>
+                {
+                    row.Spacing(7);
+                    foreach (var s in chunk)
+                        row.RelativeItem().Element(x => PhotoTile(x, m, s.Item, $"ITEM {s.No}", Orange,
+                            [(s.Item.Quantity is > 0 ? $"Qty {Qty(s.Item.Quantity)}" : null, Ink, true), (s.Item.Condition, ConditionColor(s.Item.Condition), true)],
+                            s.Item.Name,
+                            [(s.Item.Spec, Ink, false), (s.Item.BrandModel, null, false), (s.Item.Remarks, null, false)],
+                            compact: compact, full: true));
+                    for (var k = chunk.Length; k < PerRow; k++) row.RelativeItem();
+                });
+            }
+        });
     });
 
     private static void StockSection(IContainer c, Model m) => Sectioned(c, m.Num("stock"), "Existing Delivered / Stocked Materials", null, col =>

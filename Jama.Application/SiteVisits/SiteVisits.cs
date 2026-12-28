@@ -568,6 +568,43 @@ public sealed class SaveSiteVisitItemHandler(IApplicationDbContext db, ICurrentU
     }
 }
 
+/// <summary>
+/// Puts the rows of one part of the report (e.g. Installed items) in the order given, after a drag on the screen:
+/// the first id becomes row 1. Rows of that part that are not listed keep their place after the listed ones.
+/// </summary>
+public sealed record ReorderSiteVisitItemsCommand(Guid VisitId, IReadOnlyList<Guid> ItemIds) : IRequest<ApiResult<bool>>;
+
+public sealed class ReorderSiteVisitItemsHandler(IApplicationDbContext db, ICurrentUser user, TimeProvider clock)
+    : IRequestHandler<ReorderSiteVisitItemsCommand, ApiResult<bool>>
+{
+    public async Task<ApiResult<bool>> Handle(ReorderSiteVisitItemsCommand r, CancellationToken ct)
+    {
+        var v = await SiteVisitRules.LoadAsync(db, r.VisitId, ct);
+        if (v is null || !SiteVisitRules.CanWork(user)) return ApiResult<bool>.Failure("Site visit not found.");
+        if (!SiteVisitRules.CanEdit(user, v)) return ApiResult<bool>.Failure("This report has been submitted.");
+        var ids = (r.ItemIds ?? []).Distinct().ToList();
+        if (ids.Count == 0) return ApiResult<bool>.Failure("Nothing to reorder.");
+        var listed = ids.Select(id => v.Items.FirstOrDefault(i => i.Id == id)).ToList();
+        if (listed.Any(i => i is null)) return ApiResult<bool>.Failure("Item not found.");
+        var section = listed[0]!.Section;
+        if (listed.Any(i => i!.Section != section)) return ApiResult<bool>.Failure("Rows from different parts of the report.");
+
+        // Listed rows first, in the given order; any other row of the same part after them, in its old order.
+        var rest = v.Items.Where(i => i.Section == section && !ids.Contains(i.Id))
+            .OrderBy(i => i.SortOrder).ThenBy(i => i.CreatedAt).ToList();
+        var order = 0;
+        var now = clock.GetUtcNow().UtcDateTime;
+        foreach (var item in listed.Select(i => i!).Concat(rest))
+        {
+            item.SortOrder = order += 10;
+            item.UpdatedAt = now;
+        }
+        SiteVisitRules.Touch(v, user, clock);
+        await db.SaveChangesAsync(ct);
+        return ApiResult<bool>.Success(true);
+    }
+}
+
 public sealed record DeleteSiteVisitItemCommand(Guid VisitId, Guid ItemId) : IRequest<ApiResult<bool>>;
 
 public sealed class DeleteSiteVisitItemHandler(IApplicationDbContext db, ICurrentUser user, IFileStorage storage, TimeProvider clock)

@@ -194,4 +194,26 @@ public class SiteVisitEditingTests
         Assert.Equal(["SV-T-1"], (await list.Handle(new GetSiteVisitsQuery(null, null, false, "Existing"), default)).Data!.Select(x => x.Number));
         Assert.Equal(2, (await list.Handle(new GetSiteVisitsQuery(null, null, false), default)).Data!.Count);
     }
+
+    [Fact]
+    public async Task Installed_items_take_the_dragged_order_and_others_cannot_reorder()
+    {
+        var (db, v, _, cam, _, _) = await Seed();
+        var rows = new[] { "Rack", "NVR", "UPS" }.Select((n, k) => new SiteVisitItem
+            { Id = Guid.NewGuid(), SiteVisitId = v.Id, Section = "Equipment", Name = n, SortOrder = (k + 1) * 10 }).ToList();
+        db.AddRange(rows);
+        await db.SaveChangesAsync();
+        db.ChangeTracker.Clear();
+
+        var handler = new ReorderSiteVisitItemsHandler(db, MakerUser, TimeProvider.System);
+        var ok = await handler.Handle(new ReorderSiteVisitItemsCommand(v.Id, [rows[2].Id, rows[0].Id]), default);
+        Assert.True(ok.Succeeded);
+        var order = await db.SiteVisitItems.Where(i => i.Section == "Equipment").OrderBy(i => i.SortOrder).Select(i => i.Name).ToListAsync();
+        Assert.Equal(["UPS", "Rack", "NVR"], order); // listed first, the rest after in its old order
+
+        Assert.False((await handler.Handle(new ReorderSiteVisitItemsCommand(v.Id, [rows[0].Id, cam.Id]), default)).Succeeded);
+        Assert.False((await handler.Handle(new ReorderSiteVisitItemsCommand(v.Id, []), default)).Succeeded);
+        Assert.False((await new ReorderSiteVisitItemsHandler(db, OtherStaff, TimeProvider.System)
+            .Handle(new ReorderSiteVisitItemsCommand(v.Id, [rows[1].Id]), default)).Succeeded);
+    }
 }
