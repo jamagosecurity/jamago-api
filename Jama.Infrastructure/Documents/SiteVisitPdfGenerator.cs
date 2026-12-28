@@ -772,29 +772,6 @@ internal sealed class SiteVisitPdfGenerator(IFileStorage storage) : ISiteVisitPd
             r.RelativeItem().Element(x => Field(x, "Working", working.ToString(CultureInfo.InvariantCulture)));
             r.RelativeItem().Element(x => Field(x, "Faulty", faulty.ToString(CultureInfo.InvariantCulture)));
         });
-
-        // The same count floor by floor, as a site engineer would tally it on the form.
-        if (areas.Count(a => cameras.Any(x => x.AreaId == a.Id)) > 1)
-        {
-            var rows = areas.Where(a => cameras.Any(x => x.AreaId == a.Id)).Select(a =>
-            {
-                var on = cameras.Where(x => x.AreaId == a.Id).ToList();
-                return new string?[] { null, a.Name, on.Count.ToString(CultureInfo.InvariantCulture),
-                    on.Count(x => x.Kind == "Dome").ToString(CultureInfo.InvariantCulture), on.Count(x => x.Kind == "Bullet").ToString(CultureInfo.InvariantCulture),
-                    on.Count(x => x.Kind == "PTZ").ToString(CultureInfo.InvariantCulture),
-                    on.Count(x => x.Kind is not null and not ("Dome" or "Bullet" or "PTZ")).ToString(CultureInfo.InvariantCulture),
-                    on.Count(x => x.Condition == "Good").ToString(CultureInfo.InvariantCulture),
-                    on.Count(x => x.Condition == "Fair").ToString(CultureInfo.InvariantCulture), on.Count(x => x.Condition == "Faulty").ToString(CultureInfo.InvariantCulture) };
-            }).ToList();
-            if (m.IsNew)
-                col.Item().PaddingTop(10).ShowEntire().Element(x => Table(x,
-                    ["#", "ZONE", "TOTAL", "DOME", "BULLET", "PTZ", "OTHER"],
-                    [-30, 2.6f, 1, 1, 1.1f, 1, 1.1f], rows.Select(r => r[..7]).ToList(), 0));
-            else
-                col.Item().PaddingTop(10).ShowEntire().Element(x => Table(x,
-                    ["#", "ZONE", "TOTAL", "DOME", "BULLET", "PTZ", "OTHER", "GOOD", "FAIR", "FAULTY"],
-                    [-30, 2.2f, 1, 1, 1.1f, 1, 1.1f, 1, 1, 1.1f], rows, 0));
-        }
     });
 
     private static void EquipmentSection(IContainer c, Model m) => Sectioned(c, m.Num("equipment"), "Installed CCTV Items", null, col =>
