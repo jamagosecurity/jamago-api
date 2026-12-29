@@ -17,7 +17,7 @@ namespace Jama.Application.Maintenance.Commands.UpdateMaintenanceRequest;
 /// The lines are replaced wholesale rather than diffed, as UpdateBoq does
 /// with its sections: the editor always sends the complete set.
 /// </summary>
-public sealed record UpdateMaintenanceRequestCommand : IRequest<ApiResult<MaintenanceRequestDto>>
+public sealed record UpdateMaintenanceRequestCommand : IRequest<ApiResult<MaintenanceRequestDto>>, IMaintenanceTicketFields
 {
     public Guid Id { get; init; }
     public IReadOnlyList<MaintenanceLineInput> Lines { get; init; } = [];
@@ -33,26 +33,7 @@ public sealed record UpdateMaintenanceRequestCommand : IRequest<ApiResult<Mainte
 
 public sealed class UpdateMaintenanceRequestCommandValidator : AbstractValidator<UpdateMaintenanceRequestCommand>
 {
-    public UpdateMaintenanceRequestCommandValidator()
-    {
-        RuleFor(x => x.Lines)
-            .NotEmpty().WithMessage("A ticket needs at least one issue.")
-            .Must(lines => lines.Count <= MaintenanceLines.MaxLines)
-            .WithMessage($"A ticket can hold at most {MaintenanceLines.MaxLines} issues.");
-        RuleForEach(x => x.Lines).SetValidator(new MaintenanceLineInputValidator());
-        RuleFor(x => x.Description).MaximumLength(2000);
-        RuleFor(x => x.SiteLocation).MaximumLength(400);
-        RuleFor(x => x.ClientName).MaximumLength(200);
-        RuleFor(x => x.ClientEmail).Cascade(CascadeMode.Stop)
-            .NotEmpty().WithMessage("Client email is required.")
-            .MaximumLength(256)
-            .EmailAddress().WithMessage("Enter a valid client email.");
-        RuleFor(x => x.ContactNumber).MaximumLength(50);
-        RuleFor(x => x.Discount)
-            .GreaterThanOrEqualTo(0m).WithMessage("Discount cannot be negative.")
-            .LessThanOrEqualTo(MaintenanceLines.DiscountMax)
-            .WithMessage($"Discount must be {MaintenanceLines.DiscountMax:N2} or less.");
-    }
+    public UpdateMaintenanceRequestCommandValidator() => MaintenanceLines.AddFieldRules(this, "A ticket needs at least one issue.");
 }
 
 public sealed class UpdateMaintenanceRequestCommandHandler(IApplicationDbContext context, ICurrentUser currentUser)

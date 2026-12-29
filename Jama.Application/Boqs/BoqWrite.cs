@@ -52,6 +52,24 @@ public sealed record BoqSectionInput
     public IReadOnlyList<BoqLineInput> Lines { get; init; } = [];
 }
 
+/// <summary>The fields of the BOQ form, for the create and update commands.</summary>
+public abstract record BoqFields : IBoqWrite
+{
+    public string? ProjectName { get; init; }
+    public string? SiteLocation { get; init; }
+    public string? ClientName { get; init; }
+    public string? ContactNumber { get; init; }
+    public DateOnly? IssueDate { get; init; }
+    public string? Notes { get; init; }
+    public string? TermsAndConditions { get; init; }
+    public string? TermsAndConditionsAr { get; init; }
+
+    /// <summary>A lump sum off the finished quotation, in QAR.</summary>
+    public decimal SpecialDiscount { get; init; }
+    public int? RevisionNumber { get; init; }
+    public IReadOnlyList<BoqSectionInput> Sections { get; init; } = [];
+}
+
 public interface IBoqWrite
 {
     string? ProjectName { get; }

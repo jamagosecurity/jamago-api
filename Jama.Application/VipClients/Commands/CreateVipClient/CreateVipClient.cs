@@ -8,7 +8,7 @@ using Microsoft.EntityFrameworkCore;
 
 namespace Jama.Application.VipClients.Commands.CreateVipClient;
 
-public sealed record CreateVipClientCommand : IRequest<ApiResult<Guid>>
+public sealed record CreateVipClientCommand : IRequest<ApiResult<Guid>>, IVipClientFields
 {
     public string? ClientName { get; init; }
     public string? ProjectName { get; init; }

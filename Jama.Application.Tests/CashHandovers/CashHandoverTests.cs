@@ -51,14 +51,14 @@ public class CashHandoverTests
     private static NonMoiJobPayment Pay(NonMoiJob job, decimal amount, Guid? by, string? name, string method = "Cash", DateOnly? day = null,
         Guid? recordedById = null, string recordedBy = "Hasan") => new()
     {
-        Id = Guid.NewGuid(), NonMoiJobId = job.Id, Method = method, Amount = amount, ReceivedOn = day ?? Today,
+        Id = Guid.NewGuid(), JobId = job.Id, Method = method, Amount = amount, ReceivedOn = day ?? Today,
         CollectedById = method == "Cash" ? by : null, CollectedByName = method == "Cash" ? name : null,
         RecordedById = recordedById ?? Hasan, RecordedByName = recordedBy, CreatedAt = Evening.GetUtcNow().UtcDateTime,
     };
 
     private static MoiJobPayment PayMoi(MoiJob job, decimal amount, Guid? by, string? name, string method = "Cash") => new()
     {
-        Id = Guid.NewGuid(), MoiJobId = job.Id, Method = method, Amount = amount, ReceivedOn = Today,
+        Id = Guid.NewGuid(), JobId = job.Id, Method = method, Amount = amount, ReceivedOn = Today,
         CollectedById = method == "Cash" ? by : null, CollectedByName = method == "Cash" ? name : null,
         RecordedById = Hasan, RecordedByName = "Hasan", CreatedAt = Evening.GetUtcNow().UtcDateTime,
     };

@@ -3,6 +3,18 @@ using Jama.Domain.Entities;
 
 namespace Jama.Application.Maintenance;
 
+/// <summary>The fields of a maintenance ticket form, for the create and update commands.</summary>
+public interface IMaintenanceTicketFields
+{
+    IReadOnlyList<MaintenanceLineInput> Lines { get; }
+    string? Description { get; }
+    string? SiteLocation { get; }
+    string? ClientName { get; }
+    string? ClientEmail { get; }
+    string? ContactNumber { get; }
+    decimal? Discount { get; }
+}
+
 /// <summary>Turns the lines a caller sent into priced entities — the one
 /// place Create and Update agree on how a fee is decided.</summary>
 internal static class MaintenanceLines
@@ -10,6 +22,28 @@ internal static class MaintenanceLines
     internal const int MaxLines = 50;
     internal const int MaxQuantity = 999;
     internal const decimal DiscountMax = 9_999_999.99m;
+
+    /// <summary>The rules every ticket form follows. <paramref name="noLinesMessage"/>: what to say when it has no issue.</summary>
+    internal static void AddFieldRules<T>(AbstractValidator<T> validator, string noLinesMessage) where T : IMaintenanceTicketFields
+    {
+        validator.RuleFor(x => x.Lines)
+            .NotEmpty().WithMessage(noLinesMessage)
+            .Must(lines => lines.Count <= MaxLines)
+            .WithMessage($"A ticket can hold at most {MaxLines} issues.");
+        validator.RuleForEach(x => x.Lines).SetValidator(new MaintenanceLineInputValidator());
+        validator.RuleFor(x => x.Description).MaximumLength(2000);
+        validator.RuleFor(x => x.SiteLocation).MaximumLength(400);
+        validator.RuleFor(x => x.ClientName).MaximumLength(200);
+        validator.RuleFor(x => x.ClientEmail).Cascade(CascadeMode.Stop)
+            .NotEmpty().WithMessage("Client email is required.")
+            .MaximumLength(256)
+            .EmailAddress().WithMessage("Enter a valid client email.");
+        validator.RuleFor(x => x.ContactNumber).MaximumLength(50);
+        validator.RuleFor(x => x.Discount)
+            .GreaterThanOrEqualTo(0m).WithMessage("Discount cannot be negative.")
+            .LessThanOrEqualTo(DiscountMax)
+            .WithMessage($"Discount must be {DiscountMax:N2} or less.");
+    }
 
     /// <param name="canSetFee">Whether the caller holds maintenance.manage.
     /// Without it, every line is charged at the catalogue price no matter what

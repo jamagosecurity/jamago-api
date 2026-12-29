@@ -261,21 +261,13 @@ public sealed class BoqExcelGenerator : IBoqExcelGenerator
 
     private static void ComposeCompany(IXLWorksheet ws, int top)
     {
-        ws.Range(top, 1, top, Columns).Style.Border.SetTopBorder(XLBorderStyleValues.Medium).Border.SetTopBorderColor(Brand);
         (string Text, bool Strong)[] lines =
         [
             (Q.CompanyName, true),
             ($"{Q.CompanyAddress}, {Q.CompanyCity}", false),
             ($"{Q.CompanyPhone1} | {Q.CompanyPhone2} | {Q.CompanyPhone3} · {Q.CompanyEmail} · {Q.CompanyWebsite}", false),
         ];
-        for (var i = 0; i < lines.Length; i++)
-        {
-            var cell = ws.Range(top + i, 1, top + i, Columns).Merge();
-            cell.Value = lines[i].Text;
-            cell.Style.Alignment.SetHorizontal(XLAlignmentHorizontalValues.Center);
-            if (lines[i].Strong) cell.Style.Font.SetBold().Font.SetFontColor(BrandStrong).Font.SetFontSize(11);
-            else cell.Style.Font.SetFontColor(Muted).Font.SetFontSize(9);
-        }
+        ExcelKit.CompanyLines(ws, top, Columns, lines);
     }
 
     private static void Grid(IXLRange range) =>

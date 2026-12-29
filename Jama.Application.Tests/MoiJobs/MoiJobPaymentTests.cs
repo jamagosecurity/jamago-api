@@ -1,3 +1,4 @@
+using Jama.Application.Jobs;
 using Jama.Application.Common;
 using Jama.Application.Common.Interfaces;
 using Jama.Application.MoiJobs;
@@ -137,9 +138,9 @@ public class MoiJobPaymentTests
     {
         var (db, job) = await Seed(payable: 5000);
         db.MoiJobPayments.AddRange(
-            new MoiJobPayment { MoiJobId = job.Id, Method = "Cash", Amount = 100, ReceivedOn = new DateOnly(2026, 11, 15), RecordedByName = "x" },
-            new MoiJobPayment { MoiJobId = job.Id, Method = "Online", Amount = 250, ReceivedOn = new DateOnly(2026, 11, 15), RecordedByName = "x" },
-            new MoiJobPayment { MoiJobId = job.Id, Method = "Cash", Amount = 70, ReceivedOn = new DateOnly(2026, 11, 14), RecordedByName = "x" });
+            new MoiJobPayment { JobId = job.Id, Method = "Cash", Amount = 100, ReceivedOn = new DateOnly(2026, 11, 15), RecordedByName = "x" },
+            new MoiJobPayment { JobId = job.Id, Method = "Online", Amount = 250, ReceivedOn = new DateOnly(2026, 11, 15), RecordedByName = "x" },
+            new MoiJobPayment { JobId = job.Id, Method = "Cash", Amount = 70, ReceivedOn = new DateOnly(2026, 11, 14), RecordedByName = "x" });
         await db.SaveChangesAsync();
         var h = new GetMoiCollectionsQueryHandler(db, Clock);
 

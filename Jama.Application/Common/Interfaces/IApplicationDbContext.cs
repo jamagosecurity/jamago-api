@@ -63,6 +63,9 @@ public interface IApplicationDbContext
     DbSet<MailSendLog> MailSendLogs { get; }
     Task<int> SaveChangesAsync(CancellationToken cancellationToken = default);
 
+    /// <summary>The table of any entity, for code shared by several kinds of record (MOI and Non-MOI jobs).</summary>
+    DbSet<TEntity> Set<TEntity>() where TEntity : class;
+
     /// <summary>The next value of a document-number sequence (see <see cref="DocumentSequences"/>). Each value is handed out
     /// once, even to two requests at the same moment, so two documents never get the same number.</summary>
     Task<long> NextSequenceValueAsync(string sequence, CancellationToken cancellationToken = default);

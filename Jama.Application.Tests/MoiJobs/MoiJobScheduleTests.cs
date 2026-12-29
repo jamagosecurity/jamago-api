@@ -1,3 +1,4 @@
+using Jama.Application.Jobs;
 using Jama.Application.MoiJobs.Commands;
 
 namespace Jama.Application.Tests.MoiJobs;

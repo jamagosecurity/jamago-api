@@ -69,39 +69,10 @@ internal static class CameraMappings
     internal static CameraDto WithoutCost(CameraDto dto) =>
         dto with { SupplierCost = null, Margin = null };
 
-    internal static CameraDto ToDto(Camera entity) =>
-        new(
-            entity.Id,
-            entity.ItemName,
-            entity.Brand,
-            entity.Type,
-            entity.ModelNo,
-            entity.Category,
-            entity.SearchKey,
-            entity.DescriptionEn,
-            entity.DescriptionAr,
-            entity.SupplierCost,
-            entity.Margin,
-            entity.Rate,
-            entity.Discount,
-            entity.Quantity,
-            entity.LowStock,
-            entity.HsnCode,
-            entity.Uom,
-            entity.TaxRate,
-            entity.ItemType,
-            entity.Resolution,
-            entity.BitrateMbps,
-            entity.WarrantyValue,
-            entity.WarrantyUnit,
-            entity.Notes,
-            entity.Images
-                .OrderBy(image => image.SortOrder)
-                .Select(ToDto)
-                .ToList(),
-            entity.CreatedAt,
-            entity.UpdatedAt)
-        { Catalogue = entity.Catalogue };
+    private static readonly Func<Camera, CameraDto> Compiled = Projection.Compile();
+
+    /// <summary>The same shape as <see cref="Projection"/>, for an entity already in memory.</summary>
+    internal static CameraDto ToDto(Camera entity) => Compiled(entity);
 
     internal static CameraImageDto ToDto(CameraImage image) =>
         new(image.Id, image.FileName, image.ContentType, image.SizeBytes, image.SortOrder, ImageUrl(image.Id));

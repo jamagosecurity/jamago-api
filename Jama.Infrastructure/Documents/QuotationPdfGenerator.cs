@@ -5,6 +5,7 @@ using Jama.Application.Common.Interfaces;
 using QuestPDF.Fluent;
 using QuestPDF.Helpers;
 using QuestPDF.Infrastructure;
+using static Jama.Infrastructure.Documents.WebPalette;
 
 namespace Jama.Infrastructure.Documents;
 
@@ -18,17 +19,6 @@ namespace Jama.Infrastructure.Documents;
 /// </summary>
 public sealed class QuotationPdfGenerator : IQuotationPdfGenerator
 {
-    private static readonly Color Brand = Color.FromHex("#2594D2");
-    private static readonly Color BrandStrong = Color.FromHex("#1A7BB5");
-    private static readonly Color Accent = Color.FromHex("#F6993D");
-    private static readonly Color Ink = Color.FromHex("#0F2846");
-    private static readonly Color InkSoft = Color.FromHex("#3E5872");
-    private static readonly Color Muted = Color.FromHex("#7C93A6");
-    private static readonly Color PanelBg = Color.FromHex("#F2F8FC");
-    private static readonly Color PanelBorder = Color.FromHex("#DCEAF4");
-    private static readonly Color RowAlt = Color.FromHex("#F7FAFC");
-    private static readonly Color Line = Color.FromHex("#E3EBF1");
-    private static readonly Color White = Color.FromHex("#FFFFFF");
 
     private static readonly byte[] LogoBytes =
         LoadEmbedded("Jama.Infrastructure.Documents.Assets.jamago-logo.png");

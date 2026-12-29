@@ -10,31 +10,11 @@ namespace Jama.Application.MoiJobs.Services;
 
 /// <summary>Adds a service to the MOI price list, at the end of its
 /// category. Gated on maintenance.manage at the endpoint.</summary>
-public sealed record CreateMoiServiceItemCommand : IRequest<ApiResult<MaintenanceIssueOptionDto>>
-{
-    public string? Category { get; init; }
-    public string? Name { get; init; }
-    public string? DescriptionEn { get; init; }
-    public string? DescriptionAr { get; init; }
-    public decimal Price { get; init; }
-}
+public sealed record CreateMoiServiceItemCommand : PriceListItemFields, IRequest<ApiResult<MaintenanceIssueOptionDto>>;
 
 public sealed class CreateMoiServiceItemCommandValidator : AbstractValidator<CreateMoiServiceItemCommand>
 {
-    public CreateMoiServiceItemCommandValidator()
-    {
-        RuleFor(x => x.Category)
-            .NotEmpty().WithMessage("Choose a category, or create one.")
-            .MaximumLength(MoiServiceCategories.MaxLength)
-            .WithMessage($"A category name must be {MoiServiceCategories.MaxLength} characters or fewer.");
-        RuleFor(x => x.Name).NotEmpty().WithMessage("Give the service a name.").MaximumLength(200);
-        RuleFor(x => x.DescriptionEn).MaximumLength(500);
-        RuleFor(x => x.DescriptionAr).MaximumLength(500);
-        RuleFor(x => x.Price)
-            .GreaterThanOrEqualTo(0m).WithMessage("A price cannot be negative.")
-            .LessThanOrEqualTo(MoiServiceRules.PriceMax)
-            .WithMessage($"A price must be {MoiServiceRules.PriceMax:N2} or less.");
-    }
+    public CreateMoiServiceItemCommandValidator() => PriceListItemRules.AddRulesTo(this, MoiServiceCategories.MaxLength, MoiServiceRules.PriceMax);
 }
 
 public sealed class CreateMoiServiceItemCommandHandler(IApplicationDbContext context)

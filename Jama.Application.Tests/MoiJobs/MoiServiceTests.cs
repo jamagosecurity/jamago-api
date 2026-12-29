@@ -1,3 +1,4 @@
+using Jama.Application.Jobs;
 using Jama.Application.MoiJobs.Commands;
 using Jama.Application.MoiJobs.Services;
 using Jama.Application.Common.Interfaces;

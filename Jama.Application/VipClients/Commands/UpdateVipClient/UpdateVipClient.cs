@@ -6,7 +6,7 @@ using Microsoft.EntityFrameworkCore;
 
 namespace Jama.Application.VipClients.Commands.UpdateVipClient;
 
-public sealed record UpdateVipClientCommand : IRequest<ApiResult<Guid>>
+public sealed record UpdateVipClientCommand : IRequest<ApiResult<Guid>>, IVipClientFields
 {
     public Guid Id { get; init; }
     public string? ClientName { get; init; }

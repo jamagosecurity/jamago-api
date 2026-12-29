@@ -6,22 +6,8 @@ using MediatR;
 
 namespace Jama.Application.Boqs.Commands.CreateBoq;
 
-public sealed record CreateBoqCommand : IRequest<ApiResult<BoqDto>>, IBoqWrite
+public sealed record CreateBoqCommand : BoqFields, IRequest<ApiResult<BoqDto>>
 {
-    public string? ProjectName { get; init; }
-    public string? SiteLocation { get; init; }
-    public string? ClientName { get; init; }
-    public string? ContactNumber { get; init; }
-    public DateOnly? IssueDate { get; init; }
-    public string? Notes { get; init; }
-    public string? TermsAndConditions { get; init; }
-    public string? TermsAndConditionsAr { get; init; }
-
-    /// <summary>A lump sum off the finished quotation, in QAR.</summary>
-    public decimal SpecialDiscount { get; init; }
-    public int? RevisionNumber { get; init; }
-    public IReadOnlyList<BoqSectionInput> Sections { get; init; } = [];
-
     /// <summary>MOI (default), Non-MOI or Villa. Fixes the numbering and which inventory the lines come from.</summary>
     public BoqKind Kind { get; init; }
 }

@@ -1,3 +1,4 @@
+using Jama.Application.Jobs;
 using Jama.Application.Common;
 using Jama.Application.Common.Interfaces;
 using Jama.Application.Maintenance.Commands.CreateMaintenanceCatalogueItem;

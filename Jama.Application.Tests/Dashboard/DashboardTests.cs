@@ -64,8 +64,8 @@ public class DashboardTests
             var moiLate = MoiJob("MOJ-3", Ali, "Assigned", Now.AddDays(-2), 0);
             c.NonMoiJobs.Add(non);
             c.MoiJobs.AddRange(moiSent, moiDone, moiLate);
-            c.NonMoiJobPayments.Add(new NonMoiJobPayment { NonMoiJobId = non.Id, Method = "Online", Amount = 80, ReceivedOn = new DateOnly(2026, 11, 2), RecordedByName = "x" });
-            c.MoiJobPayments.Add(new MoiJobPayment { MoiJobId = moiSent.Id, Method = "Cash", Amount = 120, ReceivedOn = new DateOnly(2026, 11, 2), RecordedByName = "x" });
+            c.NonMoiJobPayments.Add(new NonMoiJobPayment { JobId = non.Id, Method = "Online", Amount = 80, ReceivedOn = new DateOnly(2026, 11, 2), RecordedByName = "x" });
+            c.MoiJobPayments.Add(new MoiJobPayment { JobId = moiSent.Id, Method = "Cash", Amount = 120, ReceivedOn = new DateOnly(2026, 11, 2), RecordedByName = "x" });
         });
 
         Assert.Equal(["MOJ-1", "NMJ-1"], d.OpenInvoices.Select(i => i.JobNumber).OrderBy(x => x).ToArray());
@@ -93,8 +93,8 @@ public class DashboardTests
             var m2 = MoiJob("M2", Omar, "Closed", null, 300);
             c.NonMoiJobs.AddRange(a, b);
             c.MoiJobs.AddRange(m1, m2);
-            c.NonMoiJobPayments.Add(new NonMoiJobPayment { NonMoiJobId = a.Id, Method = "Cash", Amount = 400, ReceivedOn = new DateOnly(2026, 11, 3), RecordedByName = "x" });
-            c.MoiJobPayments.Add(new MoiJobPayment { MoiJobId = m1.Id, Method = "Online", Amount = 500, ReceivedOn = new DateOnly(2026, 11, 3), RecordedByName = "x" });
+            c.NonMoiJobPayments.Add(new NonMoiJobPayment { JobId = a.Id, Method = "Cash", Amount = 400, ReceivedOn = new DateOnly(2026, 11, 3), RecordedByName = "x" });
+            c.MoiJobPayments.Add(new MoiJobPayment { JobId = m1.Id, Method = "Online", Amount = 500, ReceivedOn = new DateOnly(2026, 11, 3), RecordedByName = "x" });
         });
 
         Assert.Equal(900m, d.UnpaidTotal);       // 600 left on N1 + 300 on M2; M1 is fully paid
@@ -114,11 +114,11 @@ public class DashboardTests
             c.NonMoiJobs.Add(n); c.MoiJobs.Add(m);
             c.CashHandovers.AddRange(handed, lastMonth);
             c.NonMoiJobPayments.AddRange(
-                new NonMoiJobPayment { NonMoiJobId = n.Id, Method = "Cash", Amount = 100, ReceivedOn = new DateOnly(2026, 11, 14), CollectedById = Ali, CollectedByName = "Ali", RecordedById = Ali, RecordedByName = "x", CashHandoverId = handed.Id },
-                new NonMoiJobPayment { NonMoiJobId = n.Id, Method = "Cash", Amount = 150, ReceivedOn = new DateOnly(2026, 11, 15), CollectedById = Ali, CollectedByName = "Ali", RecordedById = Ali, RecordedByName = "x" },
-                new NonMoiJobPayment { NonMoiJobId = n.Id, Method = "Cash", Amount = 50, ReceivedOn = new DateOnly(2026, 11, 15), RecordedById = boss, RecordedByName = "Boss" },   // office cash: the recording admin holds it
-                new NonMoiJobPayment { NonMoiJobId = n.Id, Method = "Online", Amount = 700, ReceivedOn = new DateOnly(2026, 11, 15), RecordedById = boss, RecordedByName = "Boss" });
-            c.MoiJobPayments.Add(new MoiJobPayment { MoiJobId = m.Id, Method = "Cash", Amount = 70, ReceivedOn = new DateOnly(2026, 11, 15), CollectedById = Omar, CollectedByName = "Omar", RecordedById = Omar, RecordedByName = "x" });
+                new NonMoiJobPayment { JobId = n.Id, Method = "Cash", Amount = 100, ReceivedOn = new DateOnly(2026, 11, 14), CollectedById = Ali, CollectedByName = "Ali", RecordedById = Ali, RecordedByName = "x", CashHandoverId = handed.Id },
+                new NonMoiJobPayment { JobId = n.Id, Method = "Cash", Amount = 150, ReceivedOn = new DateOnly(2026, 11, 15), CollectedById = Ali, CollectedByName = "Ali", RecordedById = Ali, RecordedByName = "x" },
+                new NonMoiJobPayment { JobId = n.Id, Method = "Cash", Amount = 50, ReceivedOn = new DateOnly(2026, 11, 15), RecordedById = boss, RecordedByName = "Boss" },   // office cash: the recording admin holds it
+                new NonMoiJobPayment { JobId = n.Id, Method = "Online", Amount = 700, ReceivedOn = new DateOnly(2026, 11, 15), RecordedById = boss, RecordedByName = "Boss" });
+            c.MoiJobPayments.Add(new MoiJobPayment { JobId = m.Id, Method = "Cash", Amount = 70, ReceivedOn = new DateOnly(2026, 11, 15), CollectedById = Omar, CollectedByName = "Omar", RecordedById = Omar, RecordedByName = "x" });
         });
 
         Assert.Equal((200m, 2), (d.Cash.WaitingNonMoi, d.Cash.PeopleNonMoi));     // Ali's 150 and Boss's 50; the handed-over 100 and the online 700 are not waiting
@@ -159,9 +159,9 @@ public class DashboardTests
             var b = Job("B", Ali, "Sent", null, 900);
             c.NonMoiJobs.AddRange(a, b);
             c.NonMoiJobPayments.AddRange(
-                new NonMoiJobPayment { NonMoiJobId = a.Id, Method = "Cash", Amount = 600, ReceivedOn = new DateOnly(2026, 11, 3), RecordedByName = "x" },
-                new NonMoiJobPayment { NonMoiJobId = a.Id, Method = "Online", Amount = 400, ReceivedOn = new DateOnly(2026, 11, 1), RecordedByName = "x" },
-                new NonMoiJobPayment { NonMoiJobId = b.Id, Method = "Cash", Amount = 250, ReceivedOn = new DateOnly(2026, 10, 20), RecordedByName = "x" });
+                new NonMoiJobPayment { JobId = a.Id, Method = "Cash", Amount = 600, ReceivedOn = new DateOnly(2026, 11, 3), RecordedByName = "x" },
+                new NonMoiJobPayment { JobId = a.Id, Method = "Online", Amount = 400, ReceivedOn = new DateOnly(2026, 11, 1), RecordedByName = "x" },
+                new NonMoiJobPayment { JobId = b.Id, Method = "Cash", Amount = 250, ReceivedOn = new DateOnly(2026, 10, 20), RecordedByName = "x" });
         });
 
         Assert.Equal(1000m, d.RevenueThisMonth);          // approved but unpaid invoices are not revenue

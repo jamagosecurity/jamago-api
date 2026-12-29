@@ -1,6 +1,7 @@
 using Jama.Application.Common;
 using Jama.Application.Common.Interfaces;
 using Jama.Application.Common.Models;
+using Jama.Application.Jobs;
 using Jama.Domain.Entities;
 using System.IO.Compression;
 using MediatR;
@@ -20,6 +21,9 @@ internal static class MoiJobDocuments
 
     internal static int KindOrder(string kind) => Array.IndexOf(Kinds, kind) is var i and >= 0 ? i : Kinds.Length;
 
+    internal static JobDocumentDto ToDto(MoiJobDocument d) =>
+        new(d.Id, d.Kind, d.FileName, d.ContentType, d.Size, d.UploadedByName, d.CreatedAt);
+
     internal static string? NormaliseKind(string? kind) =>
         Kinds.FirstOrDefault(k => k.Equals((kind ?? "").Trim(), StringComparison.OrdinalIgnoreCase));
 
@@ -32,7 +36,7 @@ internal static class MoiJobDocuments
     };
 }
 
-public sealed record AddMoiJobDocumentCommand : IRequest<ApiResult<MoiJobDocumentDto>>
+public sealed record AddMoiJobDocumentCommand : IRequest<ApiResult<JobDocumentDto>>
 {
     public Guid JobId { get; init; }
     public string? Kind { get; init; }
@@ -44,11 +48,11 @@ public sealed record AddMoiJobDocumentCommand : IRequest<ApiResult<MoiJobDocumen
 
 public sealed class AddMoiJobDocumentCommandHandler(
     IApplicationDbContext context, IFileStorage storage, ICurrentUser actor, TimeProvider clock)
-    : IRequestHandler<AddMoiJobDocumentCommand, ApiResult<MoiJobDocumentDto>>
+    : IRequestHandler<AddMoiJobDocumentCommand, ApiResult<JobDocumentDto>>
 {
-    public async Task<ApiResult<MoiJobDocumentDto>> Handle(AddMoiJobDocumentCommand r, CancellationToken ct)
+    public async Task<ApiResult<JobDocumentDto>> Handle(AddMoiJobDocumentCommand r, CancellationToken ct)
     {
-        static ApiResult<MoiJobDocumentDto> Fail(string m) => ApiResult<MoiJobDocumentDto>.Failure(m);
+        static ApiResult<JobDocumentDto> Fail(string m) => ApiResult<JobDocumentDto>.Failure(m);
 
         // Files keep their own names; the kind is optional (the admin may upload many at once).
         var kind = MoiJobDocuments.NormaliseKind(r.Kind) ?? "Other";
@@ -123,12 +127,12 @@ public sealed class AddMoiJobDocumentCommandHandler(
         context.MoiJobDocuments.Add(doc);
         context.MoiJobEvents.Add(new MoiJobEvent
         {
-            MoiJobId = job.Id, Action = "Document", ActorName = doc.UploadedByName,
+            JobId = job.Id, Action = "Document", ActorName = doc.UploadedByName,
             Note = $"File attached for the technician: {name}.",
             Revision = job.BillRevision, CreatedAt = now,
         });
         await context.SaveChangesAsync(ct);
-        return ApiResult<MoiJobDocumentDto>.Success(MoiJobRules.ToDocumentDto(doc));
+        return ApiResult<JobDocumentDto>.Success(MoiJobDocuments.ToDto(doc));
     }
 }
 
@@ -147,7 +151,7 @@ public sealed class DeleteMoiJobDocumentCommandHandler(
         context.MoiJobDocuments.Remove(doc);
         context.MoiJobEvents.Add(new MoiJobEvent
         {
-            MoiJobId = doc.MoiJobId, Action = "DocumentRemoved", ActorName = actor.DisplayName ?? "Admin",
+            JobId = doc.MoiJobId, Action = "DocumentRemoved", ActorName = actor.DisplayName ?? "Admin",
             Note = $"File removed: {doc.FileName}.",
             Revision = doc.MoiJob.BillRevision, CreatedAt = clock.GetUtcNow().UtcDateTime,
         });

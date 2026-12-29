@@ -84,7 +84,7 @@ internal static class CashLookup
             var q = context.MoiJobPayments.AsNoTracking().Where(p => p.Method == "Cash");
             if (pendingOnly) q = q.Where(p => p.CashHandoverId == null);
             return await q.OrderBy(p => p.ReceivedOn).ThenBy(p => p.CreatedAt)
-                .Select(p => new CashRow(p.Id, p.MoiJobId, p.MoiJob.JobNumber, p.MoiJob.CustomerName, p.Amount, p.ReceivedOn,
+                .Select(p => new CashRow(p.Id, p.JobId, p.Job.JobNumber, p.Job.CustomerName, p.Amount, p.ReceivedOn,
                     p.CollectedById, p.CollectedByName, p.RecordedById, p.RecordedByName, p.Note, p.CashHandoverId))
                 .ToListAsync(ct);
         }
@@ -92,7 +92,7 @@ internal static class CashLookup
         var n = context.NonMoiJobPayments.AsNoTracking().Where(p => p.Method == "Cash");
         if (pendingOnly) n = n.Where(p => p.CashHandoverId == null);
         return await n.OrderBy(p => p.ReceivedOn).ThenBy(p => p.CreatedAt)
-            .Select(p => new CashRow(p.Id, p.NonMoiJobId, p.NonMoiJob.JobNumber, p.NonMoiJob.CustomerName, p.Amount, p.ReceivedOn,
+            .Select(p => new CashRow(p.Id, p.JobId, p.Job.JobNumber, p.Job.CustomerName, p.Amount, p.ReceivedOn,
                 p.CollectedById, p.CollectedByName, p.RecordedById, p.RecordedByName, p.Note, p.CashHandoverId))
             .ToListAsync(ct);
     }
@@ -266,13 +266,13 @@ public sealed class GetOnlinePaymentsQueryHandler(IApplicationDbContext context,
             ? await context.MoiJobPayments.AsNoTracking()
                 .Where(p => p.Method == "Online" && p.ReceivedOn >= from && p.ReceivedOn <= to)
                 .OrderByDescending(p => p.ReceivedOn).ThenByDescending(p => p.CreatedAt)
-                .Select(p => new OnlinePaymentDto(p.Id, p.MoiJobId, p.MoiJob.JobNumber, p.MoiJob.CustomerName, p.Amount, p.ReceivedOn,
+                .Select(p => new OnlinePaymentDto(p.Id, p.JobId, p.Job.JobNumber, p.Job.CustomerName, p.Amount, p.ReceivedOn,
                     p.RecordedByName, p.ReceiptStorageKey != null, p.Note))
                 .ToListAsync(ct)
             : await context.NonMoiJobPayments.AsNoTracking()
                 .Where(p => p.Method == "Online" && p.ReceivedOn >= from && p.ReceivedOn <= to)
                 .OrderByDescending(p => p.ReceivedOn).ThenByDescending(p => p.CreatedAt)
-                .Select(p => new OnlinePaymentDto(p.Id, p.NonMoiJobId, p.NonMoiJob.JobNumber, p.NonMoiJob.CustomerName, p.Amount, p.ReceivedOn,
+                .Select(p => new OnlinePaymentDto(p.Id, p.JobId, p.Job.JobNumber, p.Job.CustomerName, p.Amount, p.ReceivedOn,
                     p.RecordedByName, p.ReceiptStorageKey != null, p.Note))
                 .ToListAsync(ct);
         return ApiResult<OnlinePaymentsDto>.Success(new(kind, from, to, rows.Sum(x => x.Amount), rows));

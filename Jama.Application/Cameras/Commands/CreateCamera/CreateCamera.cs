@@ -7,35 +7,10 @@ using MediatR;
 
 namespace Jama.Application.Cameras.Commands.CreateCamera;
 
-public sealed record CreateCameraCommand : IRequest<ApiResult<CameraDto>>, ICameraWrite
+public sealed record CreateCameraCommand : CameraFields, IRequest<ApiResult<CameraDto>>
 {
-    public string? ItemName { get; init; }
     /// <summary>Which inventory the item goes into. Defaults to the MOI one.</summary>
     public InventoryCatalogue Catalogue { get; init; }
-    public string? Brand { get; init; }
-    public string? Type { get; init; }
-    public string? ModelNo { get; init; }
-    public ProductCategory Category { get; init; }
-    public string? SearchKey { get; init; }
-    public string? DescriptionEn { get; init; }
-    public string? DescriptionAr { get; init; }
-
-    public decimal? SupplierCost { get; init; }
-    public decimal? Margin { get; init; }
-    public decimal? Rate { get; init; }
-    public decimal? Discount { get; init; }
-    public int Quantity { get; init; }
-    public int? LowStock { get; init; }
-    public string? HsnCode { get; init; }
-    public UnitOfMeasurement Uom { get; init; }
-    public CameraResolution Resolution { get; init; }
-    public decimal? BitrateMbps { get; init; }
-    public decimal? TaxRate { get; init; }
-    public ItemType ItemType { get; init; }
-
-    public int? WarrantyValue { get; init; }
-    public WarrantyUnit? WarrantyUnit { get; init; }
-    public string? Notes { get; init; }
 }
 
 public sealed class CreateCameraCommandHandler(

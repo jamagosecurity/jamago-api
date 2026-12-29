@@ -20,6 +20,23 @@ public sealed record QuotationLineInput
     public decimal TaxPercent { get; init; }
 }
 
+/// <summary>The fields of the quotation form, for the create and update commands.</summary>
+public abstract record QuotationFields : IQuotationWrite
+{
+    public string? CustomerName { get; init; }
+    public string? CustomerCompany { get; init; }
+    public string? CustomerEmail { get; init; }
+    public string? CustomerPhone { get; init; }
+    public string? CustomerAddress { get; init; }
+    public DateOnly? IssueDate { get; init; }
+    public DateOnly? ValidUntil { get; init; }
+    public QuotationStatus Status { get; init; } = QuotationStatus.Draft;
+    public string? Notes { get; init; }
+    public string? Terms { get; init; }
+    public decimal SpecialDiscount { get; init; }
+    public IReadOnlyList<QuotationLineInput> Lines { get; init; } = [];
+}
+
 /// <summary>
 /// The writable shape of a quotation, implemented by the create and update
 /// commands so neither can drift from the other's rules.

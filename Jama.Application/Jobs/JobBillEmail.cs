@@ -2,10 +2,10 @@ using System.Globalization;
 using System.Net;
 using System.Text;
 using Jama.Application.Common;
-using Jama.Application.Maintenance;
+using Jama.Application.Common.Interfaces;
 using Jama.Domain.Entities;
 
-namespace Jama.Application.NonMoiJobs;
+namespace Jama.Application.Jobs;
 
 /// <summary>
 /// The emails around a job's bill: the bill itself (with Approve / Reject / Comment buttons), and the short notes sent
@@ -59,7 +59,7 @@ internal static class JobBillEmail
 <span style=""color:#8E9BB5"">Showroom · Al Ain Complex, Salwa Road, Doha, Qatar</span></td></tr>";
 
     /// <summary>The bill sent to the client, laid out as a proper invoice. <paramref name="pageUrl"/> is the client's own page for it.</summary>
-    internal static (string Subject, string Text, string Html) Bill(NonMoiJob job, string pageUrl, Jama.Application.Options.MailAccountSettings? account, DateTime issuedUtc,
+    internal static (string Subject, string Text, string Html) Bill(JobBase job, IReadOnlyList<JobBillLine> lines, string pageUrl, Jama.Application.Options.MailAccountSettings? account, DateTime issuedUtc,
         (string Name, string Title, string Mobile)? card = null)
     {
         var revised = job.BillRevision > 1;
@@ -69,14 +69,13 @@ internal static class JobBillEmail
         var intro = revised
             ? $"We have updated your invoice for job {job.JobNumber} after your feedback. Please review the revised amount below."
             : $"Thank you for choosing Jama Go Security Equipment. Our technician has completed the work at your site — your invoice is below.";
-        var lines = job.Lines.OrderBy(l => l.SortOrder).ToList();
 
         // ---------- plain text
         var t = new StringBuilder();
         t.Append($"INVOICE {job.JobNumber}{(revised ? $" (revision {job.BillRevision})" : "")}\nDate: {Doha(issuedUtc, "d MMM yyyy")}\n\n");
         t.Append($"Dear {job.CustomerName},\n\n{intro}\n\n");
         foreach (var l in lines)
-            t.Append($"- {l.IssueType} x{l.Quantity} @ {Money(l.UnitFee)}: QAR {Money(l.LineTotal)}\n");
+            t.Append($"- {l.Issue} x{l.Quantity} @ {Money(l.UnitFee)}: QAR {Money(l.LineTotal)}\n");
         t.Append($"\nSubtotal: QAR {Money(job.WorkTotal)}\n");
         if (job.Discount > 0) t.Append($"Discount: QAR {Money(job.Discount)}\n");
         t.Append($"Amount due: QAR {Money(job.AmountPayable)}\n\n");
@@ -94,7 +93,7 @@ internal static class JobBillEmail
             var bg = i % 2 == 1 ? Warm : "#ffffff";
             rows.Append($@"<tr style=""background:{bg}"">
 <td class=""hide-sm"" valign=""top"" style=""padding:16px 14px;border-bottom:1px solid {Hair};font-family:{Sans};font-size:13px;color:{Muted}"">{i + 1:00}</td>
-<td valign=""top"" style=""padding:16px 14px;border-bottom:1px solid {Hair};font-family:{Sans};font-size:15px;color:{Ink}""><strong style=""font-weight:600"">{H(l.IssueType)}</strong><br><span style=""font-size:12px;color:{Muted}"">{H(MaintenanceCategories.Label(l.Category))}</span></td>
+<td valign=""top"" style=""padding:16px 14px;border-bottom:1px solid {Hair};font-family:{Sans};font-size:15px;color:{Ink}""><strong style=""font-weight:600"">{H(l.Issue)}</strong><br><span style=""font-size:12px;color:{Muted}"">{H(l.Category)}</span></td>
 <td valign=""top"" align=""center"" style=""padding:16px 8px;border-bottom:1px solid {Hair};font-family:{Sans};font-size:15px;color:{Ink}"">{l.Quantity}</td>
 <td class=""hide-sm"" valign=""top"" align=""right"" style=""padding:16px 14px;border-bottom:1px solid {Hair};font-family:{Sans};font-size:15px;color:{Ink};white-space:nowrap"">{Money(l.UnitFee)}</td>
 <td valign=""top"" align=""right"" style=""padding:16px 14px;border-bottom:1px solid {Hair};font-family:{Sans};font-size:15px;color:{Ink};font-weight:600;white-space:nowrap"">{Money(l.LineTotal)}</td></tr>");

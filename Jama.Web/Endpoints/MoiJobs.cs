@@ -1,4 +1,5 @@
 using Jama.Application.Common;
+using Jama.Application.Jobs;
 using Jama.Application.MoiJobs;
 using Jama.Application.MoiJobs.Commands;
 using Jama.Application.MoiJobs.Queries;
@@ -172,7 +173,7 @@ public sealed class MoiJobs : EndpointGroupBase
         if (form.Files.Count > 20) return Results.BadRequest(ApiResult<bool>.Failure("Upload at most 20 files at a time."));
 
         var kind = form["kind"].FirstOrDefault();
-        var saved = new List<MoiJobDocumentDto>();
+        var saved = new List<JobDocumentDto>();
         var errors = new List<string>();
         foreach (var file in form.Files)
         {
@@ -184,9 +185,9 @@ public sealed class MoiJobs : EndpointGroupBase
             if (result.Succeeded) saved.Add(result.Data!);
             else errors.Add($"{file.FileName}: {result.Errors.FirstOrDefault()}");
         }
-        if (saved.Count == 0) return Results.BadRequest(ApiResult<IReadOnlyList<MoiJobDocumentDto>>.Failure(errors.ToArray()));
+        if (saved.Count == 0) return Results.BadRequest(ApiResult<IReadOnlyList<JobDocumentDto>>.Failure(errors.ToArray()));
         // Uploaded files are kept even when others fail; the failures come back in Errors.
-        return Results.Ok(new ApiResult<IReadOnlyList<MoiJobDocumentDto>>(true, saved, errors.ToArray()));
+        return Results.Ok(new ApiResult<IReadOnlyList<JobDocumentDto>>(true, saved, errors.ToArray()));
     }
 
     public async Task<IResult> GetDocument(ISender sender, Guid documentId, CancellationToken cancellationToken)

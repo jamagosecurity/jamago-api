@@ -7,7 +7,7 @@ using Microsoft.EntityFrameworkCore;
 
 namespace Jama.Application.Dia.Commands.UpdateDiaInspection;
 
-public sealed record UpdateDiaInspectionCommand : IRequest<ApiResult<DiaInspectionDto>>, ISiteCoordinateRequest
+public sealed record UpdateDiaInspectionCommand : IRequest<ApiResult<DiaInspectionDto>>, IDiaInspectionFields
 {
     public Guid Id { get; init; }
     public string? DiaNumber { get; init; }

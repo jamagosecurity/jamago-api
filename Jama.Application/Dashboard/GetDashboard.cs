@@ -157,7 +157,7 @@ public sealed class GetDashboardQueryHandler(IApplicationDbContext context, IOpt
             + await moiJobs.CountAsync(j => j.Status == "Assigned" && j.ScheduledAt < dayStart, ct);
 
         // ----- Technicians: what each one is doing now, across both kinds of job -----
-        var techs = await NonMoiJobRules.Technicians(context)
+        var techs = await Jama.Application.Jobs.JobRules.Technicians(context)
             .OrderBy(s => s.FullName)
             .Select(s => new { Id = s.AdminUserId!.Value, s.FullName })
             .ToListAsync(ct);

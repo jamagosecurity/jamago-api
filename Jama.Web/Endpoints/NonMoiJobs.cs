@@ -1,4 +1,5 @@
 using Jama.Application.Common;
+using Jama.Application.Jobs;
 using Jama.Application.NonMoiJobs;
 using Jama.Application.NonMoiJobs.Commands;
 using Jama.Application.NonMoiJobs.Queries;

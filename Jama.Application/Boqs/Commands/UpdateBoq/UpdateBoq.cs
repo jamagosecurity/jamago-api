@@ -8,25 +8,12 @@ using Microsoft.EntityFrameworkCore;
 
 namespace Jama.Application.Boqs.Commands.UpdateBoq;
 
-public sealed record UpdateBoqCommand : IRequest<ApiResult<BoqDto>>, IBoqWrite
+public sealed record UpdateBoqCommand : BoqFields, IRequest<ApiResult<BoqDto>>
 {
     /// <summary>Set from the route by the endpoint, so a mismatched body id
     /// cannot redirect the write at another BOQ.</summary>
     public Guid Id { get; init; }
 
-    public string? ProjectName { get; init; }
-    public string? SiteLocation { get; init; }
-    public string? ClientName { get; init; }
-    public string? ContactNumber { get; init; }
-    public DateOnly? IssueDate { get; init; }
-    public string? Notes { get; init; }
-    public string? TermsAndConditions { get; init; }
-    public string? TermsAndConditionsAr { get; init; }
-
-    /// <summary>A lump sum off the finished quotation, in QAR.</summary>
-    public decimal SpecialDiscount { get; init; }
-    public int? RevisionNumber { get; init; }
-    public IReadOnlyList<BoqSectionInput> Sections { get; init; } = [];
 
     /// <summary>Why an already-approved quotation is being changed. Required
     /// only when it actually is one — nothing on the request itself can say

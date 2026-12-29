@@ -1,3 +1,4 @@
+using Jama.Application.Jobs;
 using Jama.Application.Common;
 using Jama.Application.Common.Interfaces;
 using Jama.Application.MoiJobs;
@@ -392,12 +393,12 @@ public class MoiJobClosingTests
         context.MoiJobs.Add(new MoiJob { Id = Guid.NewGuid(), JobNumber = "MOJ-3", CustomerName = "C", CustomerNumber = "5", Location = "x", DescriptionEn = "y", AssignedToId = Guid.NewGuid(), AssignedById = Issuer, Status = "Assigned" });   // not done yet
         await context.SaveChangesAsync();
 
-        Assert.Equal(2, (await new GetJobsAwaitingCloseQueryHandler(context, new FakeUser(Issuer)).Handle(new GetJobsAwaitingCloseQuery(), default)).Data);
-        Assert.Equal(2, (await new GetJobsAwaitingCloseQueryHandler(context, new FakeUser(Stranger)).Handle(new GetJobsAwaitingCloseQuery(), default)).Data);
-        Assert.Equal(2, (await new GetJobsAwaitingCloseQueryHandler(context, new FakeUser(Guid.NewGuid(), Roles.Admin)).Handle(new GetJobsAwaitingCloseQuery(), default)).Data);
+        Assert.Equal(2, (await new GetJobsAwaitingCloseQueryHandler(context).Handle(new GetJobsAwaitingCloseQuery(), default)).Data);
+        Assert.Equal(2, (await new GetJobsAwaitingCloseQueryHandler(context).Handle(new GetJobsAwaitingCloseQuery(), default)).Data);
+        Assert.Equal(2, (await new GetJobsAwaitingCloseQueryHandler(context).Handle(new GetJobsAwaitingCloseQuery(), default)).Data);
 
         await Handler(context, new FakeUser(Issuer)).Handle(Close(job.Id), default);     // sending one takes it off the count
-        Assert.Equal(1, (await new GetJobsAwaitingCloseQueryHandler(context, new FakeUser(Issuer)).Handle(new GetJobsAwaitingCloseQuery(), default)).Data);
+        Assert.Equal(1, (await new GetJobsAwaitingCloseQueryHandler(context).Handle(new GetJobsAwaitingCloseQuery(), default)).Data);
     }
 
     // ===== The client's answer =====
@@ -504,7 +505,7 @@ public class MoiJobClosingTests
         Assert.Null(saved.ClosedAt);
 
         // …and it is waiting for the issuer: it shows in their red number.
-        var waiting = await new GetJobsAwaitingCloseQueryHandler(context, new FakeUser(Issuer)).Handle(new GetJobsAwaitingCloseQuery(), default);
+        var waiting = await new GetJobsAwaitingCloseQueryHandler(context).Handle(new GetJobsAwaitingCloseQuery(), default);
         Assert.Equal(1, waiting.Data);
     }
 

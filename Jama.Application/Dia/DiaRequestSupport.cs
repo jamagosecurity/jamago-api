@@ -1,3 +1,4 @@
+using FluentValidation;
 using System.Text.Json;
 using AutoMapper;
 using Jama.Application.Common.Interfaces;
@@ -12,6 +13,15 @@ namespace Jama.Application.Dia;
 /// than per-use-case because every command needs the same audit shape, and a
 /// snapshot that drifted between handlers would corrupt the history trail.
 /// </summary>
+/// <summary>The fields of the DIA form, for the create and update commands.</summary>
+public interface IDiaInspectionFields : ISiteCoordinateRequest
+{
+    string? DiaNumber { get; }
+    string? ClientNumber { get; }
+    string? ClientName { get; }
+    string? ClientLocation { get; }
+}
+
 internal static class DiaRequestSupport
 {
     public static string Normalize(string value) => value.Trim().ToUpperInvariant();
@@ -66,4 +76,30 @@ internal static class DiaRequestSupport
         AfterJson = after is null ? null : Json(after),
         CreatedAt = DateTime.UtcNow,
     };
+
+    /// <summary>The rules every DIA form follows, on create and on update.</summary>
+    internal static void AddFieldRules<T>(AbstractValidator<T> validator) where T : IDiaInspectionFields
+    {
+        validator.RuleFor(x => x.DiaNumber)
+            .NotEmpty().WithMessage("DIA number is required.")
+            .Must(x => !string.IsNullOrWhiteSpace(x)).WithMessage("DIA number cannot be blank.")
+            .MaximumLength(100).WithMessage("DIA number must not exceed 100 characters.");
+
+        validator.RuleFor(x => x.ClientNumber)
+            .NotEmpty().WithMessage("Client number is required.")
+            .Must(x => !string.IsNullOrWhiteSpace(x)).WithMessage("Client number cannot be blank.")
+            .MaximumLength(100).WithMessage("Client number must not exceed 100 characters.");
+
+        validator.RuleFor(x => x.ClientName)
+            .NotEmpty().WithMessage("Client name is required.")
+            .Must(x => !string.IsNullOrWhiteSpace(x)).WithMessage("Client name cannot be blank.")
+            .MaximumLength(200).WithMessage("Client name must not exceed 200 characters.");
+
+        validator.RuleFor(x => x.ClientLocation)
+            .NotEmpty().WithMessage("Client location is required.")
+            .Must(x => !string.IsNullOrWhiteSpace(x)).WithMessage("Client location cannot be blank.")
+            .MaximumLength(300).WithMessage("Client location must not exceed 300 characters.");
+
+        SiteCoordinates.AddRulesTo(validator);
+    }
 }

@@ -6,21 +6,7 @@ using MediatR;
 
 namespace Jama.Application.Quotations.Commands.CreateQuotation;
 
-public sealed record CreateQuotationCommand : IRequest<ApiResult<QuotationDto>>, IQuotationWrite
-{
-    public string? CustomerName { get; init; }
-    public string? CustomerCompany { get; init; }
-    public string? CustomerEmail { get; init; }
-    public string? CustomerPhone { get; init; }
-    public string? CustomerAddress { get; init; }
-    public DateOnly? IssueDate { get; init; }
-    public DateOnly? ValidUntil { get; init; }
-    public QuotationStatus Status { get; init; } = QuotationStatus.Draft;
-    public string? Notes { get; init; }
-    public string? Terms { get; init; }
-    public decimal SpecialDiscount { get; init; }
-    public IReadOnlyList<QuotationLineInput> Lines { get; init; } = [];
-}
+public sealed record CreateQuotationCommand : QuotationFields, IRequest<ApiResult<QuotationDto>>;
 
 public sealed class CreateQuotationCommandHandler(IApplicationDbContext context, TimeProvider timeProvider)
     : IRequestHandler<CreateQuotationCommand, ApiResult<QuotationDto>>

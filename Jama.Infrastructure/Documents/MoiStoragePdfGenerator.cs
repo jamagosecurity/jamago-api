@@ -248,6 +248,11 @@ public sealed class MoiStoragePdfGenerator : IMoiStoragePdfGenerator
             .PaddingVertical(4).AlignCenter()
             .Text(text).FontSize(size).Bold().FontColor(White).LetterSpacing(0.04f);
 
+    /// <summary>The 21 column widths, in the order of the headings:
+    /// NVR / storage server, channels, hdd bays, type, size, pool, # hdd each array, hdd for raid, hot spare, total hdd, cameras, resolution, codec, fps, bitrate, motion, days, per camera, total required, available, proposed.</summary>
+    private static readonly float[] ColumnWidths =
+        [2.6f, 1.1f, 1.1f, 1.0f, 1.1f, 1.0f, 1.3f, 1.0f, 1.1f, 1.0f, 1.1f, 1.2f, 1.1f, 0.8f, 1.1f, 1.0f, 1.1f, 1.5f, 1.4f, 1.3f, 1.3f];
+
     /// <summary>
     /// The 21-column table. Widths are proportional rather than fixed so the whole
     /// sheet fits the page at a legible size; the reference's own columns vary the
@@ -259,27 +264,7 @@ public sealed class MoiStoragePdfGenerator : IMoiStoragePdfGenerator
         {
             table.ColumnsDefinition(columns =>
             {
-                columns.RelativeColumn(2.6f);   // NVR / storage server
-                columns.RelativeColumn(1.1f);   // channels
-                columns.RelativeColumn(1.1f);   // hdd bays
-                columns.RelativeColumn(1.0f);   // type
-                columns.RelativeColumn(1.1f);   // size
-                columns.RelativeColumn(1.0f);   // pool
-                columns.RelativeColumn(1.3f);   // # hdd each array
-                columns.RelativeColumn(1.0f);   // hdd for raid
-                columns.RelativeColumn(1.1f);   // hot spare
-                columns.RelativeColumn(1.0f);   // total hdd
-                columns.RelativeColumn(1.1f);   // cameras
-                columns.RelativeColumn(1.2f);   // resolution
-                columns.RelativeColumn(1.1f);   // codec
-                columns.RelativeColumn(0.8f);   // fps
-                columns.RelativeColumn(1.1f);   // bitrate
-                columns.RelativeColumn(1.0f);   // motion
-                columns.RelativeColumn(1.1f);   // days
-                columns.RelativeColumn(1.5f);   // per camera
-                columns.RelativeColumn(1.4f);   // total required
-                columns.RelativeColumn(1.3f);   // available
-                columns.RelativeColumn(1.3f);   // proposed
+                foreach (var width in ColumnWidths) columns.RelativeColumn(width);
             });
 
             table.Header(header =>

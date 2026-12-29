@@ -1,3 +1,4 @@
+using Jama.Application.Jobs;
 using System.Text;
 using Jama.Application.Common;
 using Jama.Application.Common.Interfaces;

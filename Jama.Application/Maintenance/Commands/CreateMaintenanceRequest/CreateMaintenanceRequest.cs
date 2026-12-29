@@ -15,7 +15,7 @@ namespace Jama.Application.Maintenance.Commands.CreateMaintenanceRequest;
 /// else's behalf — see the endpoint, which requires only authentication,
 /// not a specific role or grant.
 /// </summary>
-public sealed record CreateMaintenanceRequestCommand : IRequest<ApiResult<MaintenanceRequestDto>>
+public sealed record CreateMaintenanceRequestCommand : IRequest<ApiResult<MaintenanceRequestDto>>, IMaintenanceTicketFields
 {
     public IReadOnlyList<MaintenanceLineInput> Lines { get; init; } = [];
     public string? Description { get; init; }
@@ -31,26 +31,7 @@ public sealed record CreateMaintenanceRequestCommand : IRequest<ApiResult<Mainte
 
 public sealed class CreateMaintenanceRequestCommandValidator : AbstractValidator<CreateMaintenanceRequestCommand>
 {
-    public CreateMaintenanceRequestCommandValidator()
-    {
-        RuleFor(x => x.Lines)
-            .NotEmpty().WithMessage("Add at least one issue.")
-            .Must(lines => lines.Count <= MaintenanceLines.MaxLines)
-            .WithMessage($"A ticket can hold at most {MaintenanceLines.MaxLines} issues.");
-        RuleForEach(x => x.Lines).SetValidator(new MaintenanceLineInputValidator());
-        RuleFor(x => x.Description).MaximumLength(2000);
-        RuleFor(x => x.SiteLocation).MaximumLength(400);
-        RuleFor(x => x.ClientName).MaximumLength(200);
-        RuleFor(x => x.ClientEmail).Cascade(CascadeMode.Stop)
-            .NotEmpty().WithMessage("Client email is required.")
-            .MaximumLength(256)
-            .EmailAddress().WithMessage("Enter a valid client email.");
-        RuleFor(x => x.ContactNumber).MaximumLength(50);
-        RuleFor(x => x.Discount)
-            .GreaterThanOrEqualTo(0m).WithMessage("Discount cannot be negative.")
-            .LessThanOrEqualTo(MaintenanceLines.DiscountMax)
-            .WithMessage($"Discount must be {MaintenanceLines.DiscountMax:N2} or less.");
-    }
+    public CreateMaintenanceRequestCommandValidator() => MaintenanceLines.AddFieldRules(this, "Add at least one issue.");
 }
 
 public sealed class CreateMaintenanceRequestCommandHandler(

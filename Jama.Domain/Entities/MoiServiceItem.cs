@@ -17,7 +17,7 @@ public class MoiServiceItem : BaseEntity
 }
 
 /// <summary>A picture of an MOI service, stored like every other upload.</summary>
-public class MoiServiceImage : BaseEntity
+public class MoiServiceImage : BaseEntity, IServiceImage
 {
     public Guid CatalogueItemId { get; set; }
     public MoiServiceItem CatalogueItem { get; set; } = null!;

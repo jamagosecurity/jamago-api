@@ -8,7 +8,7 @@ using Microsoft.EntityFrameworkCore;
 
 namespace Jama.Application.Dia.Commands.CreateDiaInspection;
 
-public sealed record CreateDiaInspectionCommand : IRequest<ApiResult<DiaInspectionDto>>, ISiteCoordinateRequest
+public sealed record CreateDiaInspectionCommand : IRequest<ApiResult<DiaInspectionDto>>, IDiaInspectionFields
 {
     public string? DiaNumber { get; init; }
     public string? ClientNumber { get; init; }

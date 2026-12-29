@@ -5,7 +5,7 @@ namespace Jama.Domain.Entities;
 /// under <see cref="StorageKey"/>; this row is only the metadata needed to
 /// list, serve and order them — the same shape as <see cref="CameraImage"/>.
 /// </summary>
-public class MaintenanceCatalogueImage : BaseEntity
+public class MaintenanceCatalogueImage : BaseEntity, IServiceImage
 {
     public Guid CatalogueItemId { get; set; }
     public MaintenanceCatalogueItem CatalogueItem { get; set; } = null!;
