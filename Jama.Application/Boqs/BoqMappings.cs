@@ -81,5 +81,9 @@ internal static class BoqMappings
             line.UnitRate,
             line.CatalogueRate,
             line.LineTotal,
-            line.SortOrder);
+            line.SortOrder)
+        {
+            DescriptionOverride = line.DescriptionOverride,
+            DescriptionArOverride = line.DescriptionArOverride,
+        };
 }

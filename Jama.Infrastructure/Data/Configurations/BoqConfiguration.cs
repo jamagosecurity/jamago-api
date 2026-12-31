@@ -95,6 +95,9 @@ public sealed class BoqLineConfiguration : IEntityTypeConfiguration<BoqLine>
         builder.Property(x => x.UnitRate).HasPrecision(18, 2);
         builder.Property(x => x.CatalogueRate).HasPrecision(18, 2);
         builder.Property(x => x.LineTotal).HasPrecision(18, 2);
+        // 500 to match the Cameras description columns it stands in for.
+        builder.Property(x => x.DescriptionOverride).HasMaxLength(500);
+        builder.Property(x => x.DescriptionArOverride).HasMaxLength(500);
 
         // Same shape the Cameras table stores these in, so a copied value and its
         // source read identically in psql: the enum NAME, and 8,3 for a bitrate.

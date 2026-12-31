@@ -26,7 +26,14 @@ public sealed record BoqLineDto(
     /// price beside a negotiated one instead of losing it.</summary>
     decimal CatalogueRate,
     decimal LineTotal,
-    int SortOrder);
+    int SortOrder)
+{
+    /// <summary>The description reworded for this quotation; null = the stock item's own.</summary>
+    public string? DescriptionOverride { get; init; }
+
+    /// <summary>The Arabic description reworded for this quotation; null = the stock item's own.</summary>
+    public string? DescriptionArOverride { get; init; }
+}
 
 public sealed record BoqSectionDto(
     Guid Id,

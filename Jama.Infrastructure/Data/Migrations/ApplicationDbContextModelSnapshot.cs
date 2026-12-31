@@ -365,6 +365,14 @@ namespace Jama.Infrastructure.Data.Migrations
                     b.Property<DateTime>("CreatedAt")
                         .HasColumnType("timestamp with time zone");
 
+                    b.Property<string>("DescriptionArOverride")
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)");
+
+                    b.Property<string>("DescriptionOverride")
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)");
+
                     b.Property<string>("ItemName")
                         .IsRequired()
                         .HasMaxLength(200)
@@ -2011,8 +2019,9 @@ namespace Jama.Infrastructure.Data.Migrations
                     b.Property<DateTime>("CreatedAt")
                         .HasColumnType("timestamp with time zone");
 
-                    b.Property<Guid>("MoiJobId")
-                        .HasColumnType("uuid");
+                    b.Property<Guid>("JobId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("MoiJobId");
 
                     b.Property<string>("Note")
                         .HasMaxLength(2000)
@@ -2026,7 +2035,7 @@ namespace Jama.Infrastructure.Data.Migrations
 
                     b.HasKey("Id");
 
-                    b.HasIndex("MoiJobId");
+                    b.HasIndex("JobId");
 
                     b.ToTable("MoiJobEvents", (string)null);
                 });
@@ -2049,12 +2058,13 @@ namespace Jama.Infrastructure.Data.Migrations
                         .HasMaxLength(200)
                         .HasColumnType("character varying(200)");
 
+                    b.Property<Guid>("JobId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("MoiJobId");
+
                     b.Property<decimal>("LineTotal")
                         .HasPrecision(12, 2)
                         .HasColumnType("numeric(12,2)");
-
-                    b.Property<Guid>("MoiJobId")
-                        .HasColumnType("uuid");
 
                     b.Property<int>("Quantity")
                         .HasColumnType("integer");
@@ -2071,7 +2081,7 @@ namespace Jama.Infrastructure.Data.Migrations
 
                     b.HasKey("Id");
 
-                    b.HasIndex("MoiJobId");
+                    b.HasIndex("JobId");
 
                     b.ToTable("MoiJobLines", (string)null);
                 });
@@ -2098,13 +2108,14 @@ namespace Jama.Infrastructure.Data.Migrations
                     b.Property<DateTime>("CreatedAt")
                         .HasColumnType("timestamp with time zone");
 
+                    b.Property<Guid>("JobId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("MoiJobId");
+
                     b.Property<string>("Method")
                         .IsRequired()
                         .HasMaxLength(10)
                         .HasColumnType("character varying(10)");
-
-                    b.Property<Guid>("MoiJobId")
-                        .HasColumnType("uuid");
 
                     b.Property<string>("Note")
                         .HasMaxLength(500)
@@ -2140,7 +2151,7 @@ namespace Jama.Infrastructure.Data.Migrations
 
                     b.HasIndex("CashHandoverId");
 
-                    b.HasIndex("MoiJobId");
+                    b.HasIndex("JobId");
 
                     b.HasIndex("ReceivedOn");
 
@@ -2465,8 +2476,9 @@ namespace Jama.Infrastructure.Data.Migrations
                     b.Property<DateTime>("CreatedAt")
                         .HasColumnType("timestamp with time zone");
 
-                    b.Property<Guid>("NonMoiJobId")
-                        .HasColumnType("uuid");
+                    b.Property<Guid>("JobId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("NonMoiJobId");
 
                     b.Property<string>("Note")
                         .HasMaxLength(2000)
@@ -2480,7 +2492,7 @@ namespace Jama.Infrastructure.Data.Migrations
 
                     b.HasKey("Id");
 
-                    b.HasIndex("NonMoiJobId");
+                    b.HasIndex("JobId");
 
                     b.ToTable("NonMoiJobEvents", (string)null);
                 });
@@ -2503,12 +2515,13 @@ namespace Jama.Infrastructure.Data.Migrations
                         .HasMaxLength(200)
                         .HasColumnType("character varying(200)");
 
+                    b.Property<Guid>("JobId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("NonMoiJobId");
+
                     b.Property<decimal>("LineTotal")
                         .HasPrecision(12, 2)
                         .HasColumnType("numeric(12,2)");
-
-                    b.Property<Guid>("NonMoiJobId")
-                        .HasColumnType("uuid");
 
                     b.Property<int>("Quantity")
                         .HasColumnType("integer");
@@ -2525,7 +2538,7 @@ namespace Jama.Infrastructure.Data.Migrations
 
                     b.HasKey("Id");
 
-                    b.HasIndex("NonMoiJobId");
+                    b.HasIndex("JobId");
 
                     b.ToTable("NonMoiJobLines", (string)null);
                 });
@@ -2552,13 +2565,14 @@ namespace Jama.Infrastructure.Data.Migrations
                     b.Property<DateTime>("CreatedAt")
                         .HasColumnType("timestamp with time zone");
 
+                    b.Property<Guid>("JobId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("NonMoiJobId");
+
                     b.Property<string>("Method")
                         .IsRequired()
                         .HasMaxLength(10)
                         .HasColumnType("character varying(10)");
-
-                    b.Property<Guid>("NonMoiJobId")
-                        .HasColumnType("uuid");
 
                     b.Property<string>("Note")
                         .HasMaxLength(500)
@@ -2594,7 +2608,7 @@ namespace Jama.Infrastructure.Data.Migrations
 
                     b.HasIndex("CashHandoverId");
 
-                    b.HasIndex("NonMoiJobId");
+                    b.HasIndex("JobId");
 
                     b.HasIndex("ReceivedOn");
 
@@ -3994,24 +4008,24 @@ namespace Jama.Infrastructure.Data.Migrations
 
             modelBuilder.Entity("Jama.Domain.Entities.MoiJobEvent", b =>
                 {
-                    b.HasOne("Jama.Domain.Entities.MoiJob", "MoiJob")
+                    b.HasOne("Jama.Domain.Entities.MoiJob", "Job")
                         .WithMany("Events")
-                        .HasForeignKey("MoiJobId")
+                        .HasForeignKey("JobId")
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
 
-                    b.Navigation("MoiJob");
+                    b.Navigation("Job");
                 });
 
             modelBuilder.Entity("Jama.Domain.Entities.MoiJobLine", b =>
                 {
-                    b.HasOne("Jama.Domain.Entities.MoiJob", "MoiJob")
+                    b.HasOne("Jama.Domain.Entities.MoiJob", "Job")
                         .WithMany("Lines")
-                        .HasForeignKey("MoiJobId")
+                        .HasForeignKey("JobId")
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
 
-                    b.Navigation("MoiJob");
+                    b.Navigation("Job");
                 });
 
             modelBuilder.Entity("Jama.Domain.Entities.MoiJobPayment", b =>
@@ -4021,13 +4035,13 @@ namespace Jama.Infrastructure.Data.Migrations
                         .HasForeignKey("CashHandoverId")
                         .OnDelete(DeleteBehavior.Restrict);
 
-                    b.HasOne("Jama.Domain.Entities.MoiJob", "MoiJob")
+                    b.HasOne("Jama.Domain.Entities.MoiJob", "Job")
                         .WithMany("Payments")
-                        .HasForeignKey("MoiJobId")
+                        .HasForeignKey("JobId")
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
 
-                    b.Navigation("MoiJob");
+                    b.Navigation("Job");
                 });
 
             modelBuilder.Entity("Jama.Domain.Entities.MoiServiceImage", b =>
@@ -4054,24 +4068,24 @@ namespace Jama.Infrastructure.Data.Migrations
 
             modelBuilder.Entity("Jama.Domain.Entities.NonMoiJobEvent", b =>
                 {
-                    b.HasOne("Jama.Domain.Entities.NonMoiJob", "NonMoiJob")
+                    b.HasOne("Jama.Domain.Entities.NonMoiJob", "Job")
                         .WithMany("Events")
-                        .HasForeignKey("NonMoiJobId")
+                        .HasForeignKey("JobId")
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
 
-                    b.Navigation("NonMoiJob");
+                    b.Navigation("Job");
                 });
 
             modelBuilder.Entity("Jama.Domain.Entities.NonMoiJobLine", b =>
                 {
-                    b.HasOne("Jama.Domain.Entities.NonMoiJob", "NonMoiJob")
+                    b.HasOne("Jama.Domain.Entities.NonMoiJob", "Job")
                         .WithMany("Lines")
-                        .HasForeignKey("NonMoiJobId")
+                        .HasForeignKey("JobId")
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
 
-                    b.Navigation("NonMoiJob");
+                    b.Navigation("Job");
                 });
 
             modelBuilder.Entity("Jama.Domain.Entities.NonMoiJobPayment", b =>
@@ -4081,13 +4095,13 @@ namespace Jama.Infrastructure.Data.Migrations
                         .HasForeignKey("CashHandoverId")
                         .OnDelete(DeleteBehavior.Restrict);
 
-                    b.HasOne("Jama.Domain.Entities.NonMoiJob", "NonMoiJob")
+                    b.HasOne("Jama.Domain.Entities.NonMoiJob", "Job")
                         .WithMany("Payments")
-                        .HasForeignKey("NonMoiJobId")
+                        .HasForeignKey("JobId")
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
 
-                    b.Navigation("NonMoiJob");
+                    b.Navigation("Job");
                 });
 
             modelBuilder.Entity("Jama.Domain.Entities.ProformaInvoice", b =>

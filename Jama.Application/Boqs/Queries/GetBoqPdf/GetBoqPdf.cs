@@ -106,12 +106,15 @@ public sealed class GetBoqPdfQueryHandler(
                         line.UnitRate,
                         line.LineTotal)
                     {
-                        Description = line.CameraId is { } id && items.TryGetValue(id, out var item)
-                            ? item.DescriptionEn
-                            : null,
-                        DescriptionAr = line.CameraId is { } arId && items.TryGetValue(arId, out var arItem)
-                            ? arItem.DescriptionAr
-                            : null,
+                        // This quotation's own wording first; otherwise the stock item's.
+                        Description = line.DescriptionOverride
+                            ?? (line.CameraId is { } id && items.TryGetValue(id, out var item)
+                                ? item.DescriptionEn
+                                : null),
+                        DescriptionAr = line.DescriptionArOverride
+                            ?? (line.CameraId is { } arId && items.TryGetValue(arId, out var arItem)
+                                ? arItem.DescriptionAr
+                                : null),
                         Image = line.CameraId is { } photoId && photos.TryGetValue(photoId, out var bytes)
                             ? bytes
                             : null,

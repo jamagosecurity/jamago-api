@@ -76,6 +76,17 @@ public class BoqLine : BaseEntity
     /// </summary>
     public decimal CatalogueRate { get; set; }
 
+    /// <summary>
+    /// The description as staff reworded it for THIS quotation. Null means the
+    /// line shows the stock item's own description, read live. Only this
+    /// quotation changes: the stock item keeps its text.
+    /// </summary>
+    public string? DescriptionOverride { get; set; }
+
+    /// <summary>The Arabic description reworded for this quotation; null means
+    /// the stock item's own Arabic text.</summary>
+    public string? DescriptionArOverride { get; set; }
+
     public decimal LineTotal { get; set; }
     public int SortOrder { get; set; }
 }

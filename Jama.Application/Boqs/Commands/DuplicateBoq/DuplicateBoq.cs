@@ -86,6 +86,8 @@ public sealed class DuplicateBoqCommandHandler(
                     BitrateMbps = line.BitrateMbps,
                     UnitRate = line.UnitRate,
                     CatalogueRate = line.CatalogueRate,
+                    DescriptionOverride = line.DescriptionOverride,
+                    DescriptionArOverride = line.DescriptionArOverride,
                     LineTotal = line.LineTotal,
                     SortOrder = line.SortOrder,
                 });

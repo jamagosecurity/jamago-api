@@ -44,6 +44,13 @@ public sealed record BoqLineInput
     /// stale figure and make it look like somebody had chosen it.
     /// </summary>
     public decimal? UnitRate { get; init; }
+
+    /// <summary>The description reworded for this quotation only. Null (or
+    /// blank) means "use the stock item's own description".</summary>
+    public string? DescriptionOverride { get; init; }
+
+    /// <summary>The Arabic description reworded for this quotation only.</summary>
+    public string? DescriptionArOverride { get; init; }
 }
 
 public sealed record BoqSectionInput
@@ -110,6 +117,7 @@ internal static class BoqWriteRules
     internal const decimal QuantityMax = 1_000_000m;
     internal const decimal RateMax = 10_000_000m;
     internal const decimal DiscountMax = 9_999_999.99m;
+    internal const int DescriptionMaxLength = 500;
 
     internal static void Apply<T>(AbstractValidator<T> validator) where T : IBoqWrite
     {
@@ -182,6 +190,11 @@ internal static class BoqWriteRules
                     .LessThanOrEqualTo(RateMax)
                     .WithMessage($"A rate must be {RateMax:N0} or less.")
                     .When(x => x.UnitRate.HasValue);
+
+                line.RuleFor(x => x.DescriptionOverride).MaximumLength(DescriptionMaxLength)
+                    .WithMessage($"A description must be {DescriptionMaxLength} characters or fewer.");
+                line.RuleFor(x => x.DescriptionArOverride).MaximumLength(DescriptionMaxLength)
+                    .WithMessage($"An Arabic description must be {DescriptionMaxLength} characters or fewer.");
             });
         });
     }
@@ -330,6 +343,8 @@ internal static class BoqWriter
                     // is what makes a discount reviewable afterwards.
                     CatalogueRate = catalogueRate,
                     UnitRate = effectiveRate,
+                    DescriptionOverride = Clean(line.DescriptionOverride),
+                    DescriptionArOverride = Clean(line.DescriptionArOverride),
                     SortOrder = lineOrder++,
                     CreatedAt = now,
                 });
