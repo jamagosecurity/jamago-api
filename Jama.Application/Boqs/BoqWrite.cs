@@ -45,6 +45,12 @@ public sealed record BoqLineInput
     /// </summary>
     public decimal? UnitRate { get; init; }
 
+    /// <summary>The model changed for this quotation only; null keeps the stock item's.</summary>
+    public string? ModelNoOverride { get; init; }
+
+    /// <summary>The type changed for this quotation only; null keeps the stock item's.</summary>
+    public string? TypeOverride { get; init; }
+
     /// <summary>The description reworded for this quotation only. Null (or
     /// blank) means "use the stock item's own description".</summary>
     public string? DescriptionOverride { get; init; }
@@ -118,6 +124,8 @@ internal static class BoqWriteRules
     internal const decimal RateMax = 10_000_000m;
     internal const decimal DiscountMax = 9_999_999.99m;
     internal const int DescriptionMaxLength = 500;
+    internal const int ModelNoMaxLength = 120;
+    internal const int TypeMaxLength = 60;
 
     internal static void Apply<T>(AbstractValidator<T> validator) where T : IBoqWrite
     {
@@ -191,6 +199,10 @@ internal static class BoqWriteRules
                     .WithMessage($"A rate must be {RateMax:N0} or less.")
                     .When(x => x.UnitRate.HasValue);
 
+                line.RuleFor(x => x.ModelNoOverride).MaximumLength(ModelNoMaxLength)
+                    .WithMessage($"A model must be {ModelNoMaxLength} characters or fewer.");
+                line.RuleFor(x => x.TypeOverride).MaximumLength(TypeMaxLength)
+                    .WithMessage($"A type must be {TypeMaxLength} characters or fewer.");
                 line.RuleFor(x => x.DescriptionOverride).MaximumLength(DescriptionMaxLength)
                     .WithMessage($"A description must be {DescriptionMaxLength} characters or fewer.");
                 line.RuleFor(x => x.DescriptionArOverride).MaximumLength(DescriptionMaxLength)
@@ -343,6 +355,8 @@ internal static class BoqWriter
                     // is what makes a discount reviewable afterwards.
                     CatalogueRate = catalogueRate,
                     UnitRate = effectiveRate,
+                    ModelNoOverride = Clean(line.ModelNoOverride),
+                    TypeOverride = Clean(line.TypeOverride),
                     DescriptionOverride = Clean(line.DescriptionOverride),
                     DescriptionArOverride = Clean(line.DescriptionArOverride),
                     SortOrder = lineOrder++,

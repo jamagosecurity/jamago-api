@@ -98,9 +98,9 @@ public sealed class GetBoqPdfQueryHandler(
                     .Select((line, lineIndex) => new BoqPdfLine(
                         string.Create(CultureInfo.InvariantCulture, $"{number}.{lineIndex + 1}"),
                         line.ItemName,
-                        line.ModelNo,
+                        line.PrintedModelNo,
                         line.Brand,
-                        line.Type,
+                        line.PrintedType,
                         line.Uom.ToString(),
                         line.Quantity,
                         line.UnitRate,

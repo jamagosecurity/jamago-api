@@ -83,6 +83,8 @@ internal static class BoqMappings
             line.LineTotal,
             line.SortOrder)
         {
+            ModelNoOverride = line.ModelNoOverride,
+            TypeOverride = line.TypeOverride,
             DescriptionOverride = line.DescriptionOverride,
             DescriptionArOverride = line.DescriptionArOverride,
         };

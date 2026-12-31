@@ -62,7 +62,7 @@ internal static class ProformaDocument
             .Select(s => new ProformaModelSection(
                 s.Title,
                 s.Lines.OrderBy(l => l.SortOrder)
-                    .Select(l => new ProformaModelLine(++number, l.ItemName, l.Brand, l.ModelNo, ProformaText.Unit(l.Uom.ToString()),
+                    .Select(l => new ProformaModelLine(++number, l.ItemName, l.Brand, l.PrintedModelNo, ProformaText.Unit(l.Uom.ToString()),
                         l.Quantity, l.UnitRate, l.LineTotal))
                     .ToList()))
             .Where(s => s.Lines.Count > 0)

@@ -76,6 +76,20 @@ public class BoqLine : BaseEntity
     /// </summary>
     public decimal CatalogueRate { get; set; }
 
+    /// <summary>The model as staff changed it for THIS quotation; null keeps
+    /// <see cref="ModelNo"/>, the catalogue's.</summary>
+    public string? ModelNoOverride { get; set; }
+
+    /// <summary>The type as staff changed it for THIS quotation; null keeps
+    /// <see cref="Type"/>, the catalogue's.</summary>
+    public string? TypeOverride { get; set; }
+
+    /// <summary>What the documents print as the model: this quotation's own, else the catalogue's.</summary>
+    public string? PrintedModelNo => ModelNoOverride ?? ModelNo;
+
+    /// <summary>What the documents print as the type: this quotation's own, else the catalogue's.</summary>
+    public string? PrintedType => TypeOverride ?? Type;
+
     /// <summary>
     /// The description as staff reworded it for THIS quotation. Null means the
     /// line shows the stock item's own description, read live. Only this

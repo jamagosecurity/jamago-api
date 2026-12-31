@@ -95,6 +95,11 @@ public sealed class BoqLineConfiguration : IEntityTypeConfiguration<BoqLine>
         builder.Property(x => x.UnitRate).HasPrecision(18, 2);
         builder.Property(x => x.CatalogueRate).HasPrecision(18, 2);
         builder.Property(x => x.LineTotal).HasPrecision(18, 2);
+        // Same lengths as the copied columns they stand in for.
+        builder.Property(x => x.ModelNoOverride).HasMaxLength(120);
+        builder.Property(x => x.TypeOverride).HasMaxLength(60);
+        builder.Ignore(x => x.PrintedModelNo);
+        builder.Ignore(x => x.PrintedType);
         // 500 to match the Cameras description columns it stands in for.
         builder.Property(x => x.DescriptionOverride).HasMaxLength(500);
         builder.Property(x => x.DescriptionArOverride).HasMaxLength(500);

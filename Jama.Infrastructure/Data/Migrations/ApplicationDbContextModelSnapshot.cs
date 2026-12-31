@@ -386,6 +386,10 @@ namespace Jama.Infrastructure.Data.Migrations
                         .HasMaxLength(120)
                         .HasColumnType("character varying(120)");
 
+                    b.Property<string>("ModelNoOverride")
+                        .HasMaxLength(120)
+                        .HasColumnType("character varying(120)");
+
                     b.Property<decimal>("Quantity")
                         .HasPrecision(14, 2)
                         .HasColumnType("numeric(14,2)");
@@ -399,6 +403,10 @@ namespace Jama.Infrastructure.Data.Migrations
                         .HasColumnType("integer");
 
                     b.Property<string>("Type")
+                        .HasMaxLength(60)
+                        .HasColumnType("character varying(60)");
+
+                    b.Property<string>("TypeOverride")
                         .HasMaxLength(60)
                         .HasColumnType("character varying(60)");
 

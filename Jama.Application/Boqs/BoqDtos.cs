@@ -28,6 +28,12 @@ public sealed record BoqLineDto(
     decimal LineTotal,
     int SortOrder)
 {
+    /// <summary>The model changed for this quotation; null = the one in ModelNo.</summary>
+    public string? ModelNoOverride { get; init; }
+
+    /// <summary>The type changed for this quotation; null = the one in Type.</summary>
+    public string? TypeOverride { get; init; }
+
     /// <summary>The description reworded for this quotation; null = the stock item's own.</summary>
     public string? DescriptionOverride { get; init; }
 

@@ -86,6 +86,8 @@ public sealed class DuplicateBoqCommandHandler(
                     BitrateMbps = line.BitrateMbps,
                     UnitRate = line.UnitRate,
                     CatalogueRate = line.CatalogueRate,
+                    ModelNoOverride = line.ModelNoOverride,
+                    TypeOverride = line.TypeOverride,
                     DescriptionOverride = line.DescriptionOverride,
                     DescriptionArOverride = line.DescriptionArOverride,
                     LineTotal = line.LineTotal,
