@@ -77,7 +77,8 @@ public class BoqLine : BaseEntity
     public decimal CatalogueRate { get; set; }
 
     /// <summary>The model as staff changed it for THIS quotation; null keeps
-    /// <see cref="ModelNo"/>, the catalogue's.</summary>
+    /// <see cref="ModelNo"/>, the catalogue's. Empty means cleared for this
+    /// quotation (prints blank). The same holds for the other overrides below.</summary>
     public string? ModelNoOverride { get; set; }
 
     /// <summary>The type as staff changed it for THIS quotation; null keeps

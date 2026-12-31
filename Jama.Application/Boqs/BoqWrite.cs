@@ -355,10 +355,10 @@ internal static class BoqWriter
                     // is what makes a discount reviewable afterwards.
                     CatalogueRate = catalogueRate,
                     UnitRate = effectiveRate,
-                    ModelNoOverride = Clean(line.ModelNoOverride),
-                    TypeOverride = Clean(line.TypeOverride),
-                    DescriptionOverride = Clean(line.DescriptionOverride),
-                    DescriptionArOverride = Clean(line.DescriptionArOverride),
+                    ModelNoOverride = Own(line.ModelNoOverride),
+                    TypeOverride = Own(line.TypeOverride),
+                    DescriptionOverride = Own(line.DescriptionOverride),
+                    DescriptionArOverride = Own(line.DescriptionArOverride),
                     SortOrder = lineOrder++,
                     CreatedAt = now,
                 });
@@ -393,6 +393,14 @@ internal static class BoqWriter
         }
         return total;
     }
+
+    /// <summary>
+    /// A field changed for this quotation only. Null means "not changed: print
+    /// the stock item's". An empty string is kept as empty, because clearing the
+    /// box is a change: the quotation then prints nothing there, rather than the
+    /// stock item's text coming back.
+    /// </summary>
+    private static string? Own(string? value) => value?.Trim();
 
     private static string? Clean(string? value)
     {
